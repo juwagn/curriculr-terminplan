@@ -6,6 +6,8 @@ Frühere Änderungen stehen im Plugin unter **Einstellungen → Schul-Terminplan
 
 ## [Unreleased]
 
+## [4.47.0] – 2026-12-22
+
 ### Sicherheit
 - Die IServ-Anmeldung lässt sich fest mit dem Browser-Tab verbinden, in dem sie begonnen wurde. Dafür müssen auch Planer und Klausurplaner aktualisiert werden.
 
