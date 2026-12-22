@@ -13,6 +13,7 @@ php -l plugin/curriculr-guard.php
 
 # Run individual test files
 php tests/curriculr/test-auth.php
+php tests/curriculr/test-auth-binding.php
 php tests/curriculr/test-guard.php
 php tests/curriculr/test-apps.php
 php tests/curriculr/test-ics.php
