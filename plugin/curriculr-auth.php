@@ -464,6 +464,35 @@ function gsh_tp_curriculr_register_auth_routes() {
     );
 }
 
+/* ---------- Pure: Anmeldung mit dem Browser-Tab verbinden ---------- */
+
+// Shared format of verifier and challenge: 32 bytes as base64url without padding.
+function curriculr_tp_valid_binding_value( $value ) {
+    return is_string( $value ) && preg_match( '/^[A-Za-z0-9_-]{43}$/D', $value ) === 1;
+}
+
+/**
+ * Pure: app token for a redeemed handoff, or null if it must be refused.
+ *
+ * @param mixed $handoff      Transient value: token string, or array {token, challenge}
+ * @param bool  $has_verifier Whether the request carried a verifier at all
+ * @param mixed $verifier     Raw verifier from the request
+ * @return string|null
+ */
+function curriculr_tp_redeem_handoff( $handoff, $has_verifier, $verifier ) {
+    if ( is_string( $handoff ) ) {
+        return ( $handoff !== '' && ! $has_verifier ) ? $handoff : null;
+    }
+    if ( ! is_array( $handoff )
+        || empty( $handoff['token'] )
+        || ! curriculr_tp_valid_binding_value( $handoff['challenge'] ?? null )
+        || ! curriculr_tp_valid_binding_value( $verifier ) ) {
+        return null;
+    }
+    $actual = gsh_tp_curriculr_b64url_encode( hash( 'sha256', $verifier, true ) );
+    return hash_equals( $handoff['challenge'], $actual ) ? $handoff['token'] : null;
+}
+
 /* ---------- WP: Redirect-Helfer (Token NIE in der URL — Spec §5) ---------- */
 
 function gsh_tp_curriculr_spa_redirect_url( $spa_url, $fragment ) {
@@ -493,10 +522,18 @@ function gsh_tp_curriculr_rest_auth_login( $req ) {
     if ( $app_key === null ) {
         return new WP_REST_Response( array( 'error' => 'unknown_app' ), 400 );
     }
+    $has_challenge = isset( $req['challenge'] );
+    if ( $has_challenge && ! curriculr_tp_valid_binding_value( $req['challenge'] ) ) {
+        return new WP_REST_Response( array( 'error' => 'bad_challenge' ), 400 );
+    }
     $state = wp_generate_password( 40, false, false );
     $nonce = wp_generate_password( 40, false, false );
-    // state→{nonce, app}, 10 Min gültig, Single-Use (im Callback gelöscht).
-    set_transient( 'gsh_tp_cur_oauth_' . $state, array( 'nonce' => $nonce, 'app' => $app_key ), 600 );
+    // state→{nonce, app[, challenge]}, 10 Min gültig, Single-Use (im Callback gelöscht).
+    $login = array( 'nonce' => $nonce, 'app' => $app_key );
+    if ( $has_challenge ) {
+        $login['challenge'] = $req['challenge'];
+    }
+    set_transient( 'gsh_tp_cur_oauth_' . $state, $login, 600 );
     wp_redirect( gsh_tp_curriculr_build_authorize_url( $config, $state, $nonce ) );
     exit;
 }
@@ -588,7 +625,11 @@ function gsh_tp_curriculr_rest_auth_callback( $req ) {
     // Einmal-Handoff: 60 s, Single-Use. Nur DIESES Geheimnis steht im Fragment,
     // nie das App-Token (kein Referer/History-Leak).
     $handoff = wp_generate_password( 48, false, false );
-    set_transient( 'gsh_tp_cur_handoff_' . $handoff, $app_token, 60 );
+    // challenge nur aus dem State-Transient, nie aus dieser Anfrage.
+    $payload = isset( $saved['challenge'] )
+        ? array( 'token' => $app_token, 'challenge' => $saved['challenge'] )
+        : $app_token;
+    set_transient( 'gsh_tp_cur_handoff_' . $handoff, $payload, 60 );
     wp_redirect( gsh_tp_curriculr_spa_redirect_url( $app['url'], '#auth=' . rawurlencode( $handoff ) ) );
     exit;
 }
@@ -607,12 +648,16 @@ function gsh_tp_curriculr_rest_auth_token( $req ) {
     if ( $exchange === '' ) {
         return new WP_REST_Response( array( 'error' => 'missing_exchange' ), 400 );
     }
-    $key       = 'gsh_tp_cur_handoff_' . $exchange;
-    $app_token = get_transient( $key );
-    if ( ! $app_token ) {
+    $key     = 'gsh_tp_cur_handoff_' . $exchange;
+    $handoff = get_transient( $key );
+    if ( ! $handoff ) {
         return new WP_REST_Response( array( 'error' => 'invalid_or_expired' ), 401 );
     }
-    delete_transient( $key ); // Single-Use.
+    delete_transient( $key ); // Single-Use: vor der Prüfung, auch bei Fehlversuch.
+    $app_token = curriculr_tp_redeem_handoff( $handoff, array_key_exists( 'verifier', $body ), $body['verifier'] ?? null );
+    if ( $app_token === null ) {
+        return new WP_REST_Response( array( 'error' => 'invalid_or_expired' ), 401 );
+    }
     return new WP_REST_Response( array( 'token' => $app_token ), 200 );
 }
 
