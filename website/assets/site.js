@@ -24,10 +24,10 @@
     var sync = function () {
       if (box.checked) {
         btn.removeAttribute('aria-disabled');
-        btn.setAttribute('aria-label', 'Plugin herunterladen (ZIP)');
+        btn.setAttribute('aria-label', 'Aktuelle Version auf GitHub öffnen');
       } else {
         btn.setAttribute('aria-disabled', 'true');
-        btn.setAttribute('aria-label', 'Plugin herunterladen (erst nach Zustimmung verfügbar)');
+        btn.setAttribute('aria-label', 'Aktuelle Version auf GitHub öffnen (erst nach Zustimmung verfügbar)');
       }
     };
     box.addEventListener('change', sync);
