@@ -89,13 +89,24 @@ Two custom tables (created by `gsh_tp_curriculr_install()`, called on `register_
 
 DB schema version is stored in the option `gsh_tp_curriculr_db_version` (currently 4). On a schema change, raise the number in `gsh_tp_curriculr_install()` and in the `admin_init` check at the end of `curriculr-data-layer.php`. `dbDelta()` handles additive migrations — never drop columns.
 
-## Versioning (4 places must stay in sync)
+## Versioning (5 places must stay in sync)
 
-In `gsh-terminplan.php`:
+Ausnahme von `.claude/rules/curriculr/40-release.md`: `scripts/bump-version` gibt es in diesem Repo nicht. Die Version wird deshalb hier von Hand an allen fünf Stellen gesetzt. Maßgeblich ist der Plugin-Kopf.
+
+In `plugin/gsh-terminplan.php`:
 1. Plugin header comment: `* Version: X.Y.Z`
 2. `define('GSH_TP_VERSION', 'X.Y.Z')`
 3. `gsh_tp_changelog()` — prepend a new entry
 4. Changelog block in the header comment
+
+In `CHANGELOG.md`:
+
+5. `## [Unreleased]` → `## [X.Y.Z] – JJJJ-MM-TT`, with a new empty `## [Unreleased]` above it
+
+Check before committing that the new version appears in all five places:
+```bash
+grep -nF "X.Y.Z" plugin/gsh-terminplan.php CHANGELOG.md
+```
 
 Bump rule: bugfix → patch, new feature → minor, breaking REST/DB change → major.
 
