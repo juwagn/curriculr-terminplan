@@ -37,7 +37,7 @@ VER=$(grep "define.*GSH_TP_VERSION" gsh-terminplan.php | grep -oE "[0-9]+\.[0-9]
 zip ../../curriculr-terminplan-$VER.zip *.php   # alle PHP-Dateien (neue Dateien fehlen nie im ZIP)
 zip -r ../../curriculr-terminplan-$VER.zip assets/
 ```
-ZIP contents: 7 PHP files at root (`*.php`, incl. `curriculr-year-calendar.php`, `page-terminplan-entwurf.php` + `page-terminplan-kiosk.php` page templates, loaded from the plugin dir) + `assets/css/design-tokens.css` + `assets/css/gsh-terminplan.css` + `assets/css/curriculr-tokens.css` (Kopie aus curriculr-design, nicht ändern) + `assets/fonts/` + `assets/js/` + `assets/img/` (Logos nach Paketnamen: `curriculr-icon.svg`, `curriculr-logo-auf-hell.svg`, `curriculr-logo-auf-dunkel.svg`).
+ZIP contents: 7 PHP files at root (`*.php`, incl. `curriculr-year-calendar.php`, `page-terminplan-entwurf.php` + `page-terminplan-kiosk.php` page templates, loaded from the plugin dir) + `assets/css/design-tokens.css` + `assets/css/gsh-terminplan.css` + `assets/css/curriculr-tokens.css` (Kopie aus curriculr-design, nicht ändern) + `assets/fonts/` + `assets/js/` + `assets/licenses/` + `assets/img/` (Logos nach Paketnamen: `curriculr-icon.svg`, `curriculr-logo-auf-hell.svg`, `curriculr-logo-auf-dunkel.svg`).
 
 ## Plugin File Architecture
 
@@ -131,7 +131,7 @@ Only insert tags that apply to the release — omit unused ones.
 New CSS goes in `plugin/assets/css/gsh-terminplan.css`. `gsh_tp_css()` still returns an inline `<style>` block for the shortcode; leave its structure alone (see below).  
 Never put CSS in PHP heredocs, `wp_add_inline_style()`, or echo strings.
 
-Die Familienregeln in `.claude/rules/curriculr/` nennen Dateien unter `design/`. In diesem Repo liegen die Tokens in `plugin/assets/css/curriculr-tokens.css`, die Schriften in `plugin/assets/fonts/` und die Logos in `plugin/assets/img/`. `design/curriculr-ui.css`, `design/curriculr-print.css`, `design/check-contrast.mjs` und `design/demo/` gibt es hier nicht.
+Die Familienregeln in `.claude/rules/curriculr/` nennen Dateien unter `design/`. In diesem Repo liegen die Tokens in `plugin/assets/css/curriculr-tokens.css`, die Schriften in `plugin/assets/fonts/` und die Logos in `plugin/assets/img/`. `curriculr-ui.css` und `curriculr-print.css` liegen nur für die Website in `website/assets/design/`; das Plugin bindet sie nicht ein. `design/check-contrast.mjs` und `design/demo/` gibt es hier nicht.
 
 ## Sections of `gsh-terminplan.php` Not to Touch
 

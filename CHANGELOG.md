@@ -6,6 +6,9 @@ Frühere Änderungen stehen im Plugin unter **Einstellungen → Schul-Terminplan
 
 ## [Unreleased]
 
+### Neu
+- Die Lizenztexte der Schrift Inter und der Lucide-Symbole liegen dem Plugin bei.
+
 ## [4.47.0] – 2026-12-22
 
 ### Sicherheit

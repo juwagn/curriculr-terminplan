@@ -902,7 +902,7 @@ const GSH_TP_DEFAULT_CATEGORIES = [
 /**
  * Gibt ein Lucide-Icon als inline-SVG-String zurück.
  *
- * Alle Icons stammen aus Lucide 0.395 (MIT-Lizenz, https://lucide.dev).
+ * Alle Icons stammen aus Lucide 0.395 (ISC-Lizenz, https://lucide.dev).
  * viewBox ist immer "0 0 24 24", stroke="currentColor" erbt die Textfarbe.
  *
  * @since 3.11.0
