@@ -81,6 +81,8 @@ Anmelde-Handler in [curriculr-auth.php](plugin/curriculr-auth.php).
   Der verwendete Maildienst und dessen Aufbewahrung richten sich nach der WordPress-Konfiguration.
 
 Das Plugin bindet keine Analyse-Dienste oder externen Schrift-CDNs ein.
+
+Der Konverter ist eine einzelne HTML-Datei und verarbeitet Excel-Dateien nur im Browser. Schrift und Excel-Bibliothek sind enthalten; er baut keine Verbindung nach außen auf.
 Andere WordPress-Plugins, Themes, Webserver-Protokolle und IServ unterliegen eigenen Einstellungen und Aufbewahrungsregeln.
 
 ## Daten löschen

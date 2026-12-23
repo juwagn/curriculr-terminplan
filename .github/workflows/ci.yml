@@ -31,3 +31,5 @@ jobs:
             php "$t" || status=1
           done
           exit $status
+      - name: Konverter testen
+        run: node scripts/test_converter_logic.mjs
