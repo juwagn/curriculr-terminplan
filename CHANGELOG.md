@@ -9,6 +9,16 @@ Frühere Änderungen stehen im Plugin unter **Einstellungen → Schul-Terminplan
 ### Neu
 - Die Lizenztexte der Schrift Inter und der Lucide-Symbole liegen dem Plugin bei.
 
+### Geändert
+- Der Konverter funktioniert ohne Internetverbindung. Schrift und Excel-Bibliothek sind in der Datei enthalten.
+
+### Behoben
+- Konverter: Beim Import der Schulwochen-Vorlage gehen die Herbstferien nicht mehr verloren, wenn die erste Zeile im Blatt „Ferien“ leer ist.
+- Konverter 2.5: Der Excel-Export funktioniert wieder.
+
+### Sicherheit
+- Konverter: Excel-Bibliothek SheetJS auf 0.20.3 aktualisiert.
+
 ## [4.47.0] – 2026-12-22
 
 ### Sicherheit

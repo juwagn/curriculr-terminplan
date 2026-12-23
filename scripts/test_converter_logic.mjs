@@ -189,3 +189,43 @@ test('importiert neue bearbeitbare SW00/SW01-Vorlage mit Formelverweisen in Spal
   assert.equal(ctx.__addedRows[1].allday, true);
 });
 
+test('laedt keine Bestandteile aus dem Internet', () => {
+  for (const file of ['konverter/Terminplan_Konverter.html', 'website/downloads/Terminplan_Konverter.html']) {
+    const page = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(page, /<(?:script|link|img|iframe)\b[^>]*\b(?:src|href)=["']?(?:https?:)?\/\//i, file);
+    assert.doesNotMatch(page, /@import\s|url\(["']?(?:https?:)?\/\//i, file);
+  }
+});
+
+test('Excel-Export schreibt deutsche Datumsangaben', () => {
+  let exported = null;
+  const context = {
+    XLSX: { utils: { book_new: () => ({}), aoa_to_sheet: (data) => { exported = data; return {}; }, book_append_sheet() {} } },
+    getValidRows: () => [{ title: 'Konferenz', start: '2026-08-26', end: '2026-08-27' }],
+    downloadXlsx() {},
+    toast() {},
+  };
+  vm.createContext(context);
+  vm.runInContext([
+    sliceByMarkers('function isoToDE', 'function swLabel'),
+    sliceByMarkers('function exportExcel', 'function downloadTemplate'),
+    'exportExcel();',
+  ].join('\n'), context);
+  assert.equal(exported[1][1], '26.08.2026');
+  assert.equal(exported[1][3], '27.08.2026');
+});
+
+test('liest Ferien richtig, wenn die erste Zeile des Blatts leer ist', () => {
+  for (const file of ['konverter/Terminplan_Konverter.html', 'website/downloads/Terminplan_Konverter.html']) {
+    const page = fs.readFileSync(file, 'utf8');
+    const context = {};
+    vm.createContext(context);
+    // SheetJS declares its global with var, so it lands on the context.
+    vm.runInContext(page.match(/<script>(\/\*! xlsx\.js[\s\S]*?)<\/script>/)[1], context);
+    const { XLSX } = context;
+    const options = vm.runInNewContext(`(${page.match(/sheet_to_json\(ferienWs, (\{[^}]*\})\)/)[1]})`);
+    const sheet = XLSX.utils.aoa_to_sheet([['Bezeichnung', 'Von'], ['Herbstferien', '2026-10-19']], { origin: 'A2' });
+    sheet['!ref'] = 'A2:B3';
+    assert.equal(XLSX.utils.sheet_to_json(sheet, options)[2][0], 'Herbstferien', file);
+  }
+});
