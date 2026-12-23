@@ -165,7 +165,7 @@ jobs:
 
       - name: Datei zur Release-Seite hinzufuegen (falls Release existiert)
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           files: Terminplan_Schulwochen_Vorlage_*.xlsx
         env:
