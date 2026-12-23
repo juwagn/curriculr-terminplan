@@ -6,10 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # Syntax-check after every PHP change (mandatory before deploy)
-php -l plugin/gsh-terminplan.php
-php -l plugin/curriculr-auth.php
-php -l plugin/curriculr-data-layer.php
-php -l plugin/curriculr-guard.php
+for f in plugin/*.php; do php -l "$f"; done
 
 # Run individual test files
 php tests/curriculr/test-auth.php
@@ -32,7 +29,6 @@ No build system. No Composer. No npm. Edit files, `php -l`, test, ZIP + upload.
 ## Plugin ZIP Deployment
 
 ZIPs are built from `curriculr-terminplan/plugin/` and placed at the workspace root.  
-ZIP contents: 7 PHP files at root (`*.php`) + `assets/css/` subdir.
 
 To build a new ZIP (PHP files at root + assets/ subdir):
 ```bash
@@ -41,7 +37,7 @@ VER=$(grep "define.*GSH_TP_VERSION" gsh-terminplan.php | grep -oE "[0-9]+\.[0-9]
 zip ../../curriculr-terminplan-$VER.zip *.php   # alle PHP-Dateien (neue Dateien fehlen nie im ZIP)
 zip -r ../../curriculr-terminplan-$VER.zip assets/
 ```
-ZIP contents: 7 PHP files at root (`*.php`, incl. `curriculr-year-calendar.php`, `page-terminplan-entwurf.php` + `page-terminplan-kiosk.php` page templates, loaded from the plugin dir) + `assets/css/design-tokens.css` + `assets/css/gsh-terminplan.css` + `assets/css/curriculr-tokens.css` (Kopie aus curriculr-design, nicht ändern) + `assets/img/` (Logos nach Paketnamen: `curriculr-icon.svg`, `curriculr-logo-auf-hell.svg`, `curriculr-logo-auf-dunkel.svg`).
+ZIP contents: 7 PHP files at root (`*.php`, incl. `curriculr-year-calendar.php`, `page-terminplan-entwurf.php` + `page-terminplan-kiosk.php` page templates, loaded from the plugin dir) + `assets/css/design-tokens.css` + `assets/css/gsh-terminplan.css` + `assets/css/curriculr-tokens.css` (Kopie aus curriculr-design, nicht ändern) + `assets/fonts/` + `assets/js/` + `assets/img/` (Logos nach Paketnamen: `curriculr-icon.svg`, `curriculr-logo-auf-hell.svg`, `curriculr-logo-auf-dunkel.svg`).
 
 ## Plugin File Architecture
 
@@ -49,16 +45,19 @@ ZIP contents: 7 PHP files at root (`*.php`, incl. `curriculr-year-calendar.php`,
 plugin/
   gsh-terminplan.php          # Main plugin entry — iCal fetch/cache, admin UI,
                               #   shortcode renderer, profiles, quartals, CSS/JS
-  curriculr-auth.php          # IServ OIDC flow: /auth/authorize, /auth/callback,
+  curriculr-auth.php          # IServ OIDC flow: /auth/login, /auth/callback, /auth/logout,
                               #   POST /auth/token (app-token exchange + issuance)
   curriculr-guard.php         # Bearer app-token validation; permission_callback
                               #   for all curriculr/v1 routes
   curriculr-data-layer.php    # REST curriculr/v1: doc GET/PUT, revisions, ICS feed,
                               #   DB install/migrate, snapshot, stage management
+  curriculr-year-calendar.php # Year calendar (loaded last)
+  page-terminplan-entwurf.php # Page template: draft view
+  page-terminplan-kiosk.php   # Page template: kiosk view
 ```
 
 Load order enforced by `require_once` sequence in `gsh-terminplan.php`:  
-`curriculr-auth.php` → `curriculr-guard.php` → `curriculr-data-layer.php`
+`curriculr-auth.php` → `curriculr-guard.php` → `curriculr-data-layer.php` → `curriculr-year-calendar.php`
 
 ## REST API (`curriculr/v1`)
 
@@ -67,10 +66,11 @@ Alle Routen außer `/auth/*` und den Token-Feeds; `/health` verlangt ebenfalls B
 | Method | Route | Handler |
 |--------|-------|---------|
 | GET | `/health` | `gsh_tp_curriculr_rest_health` |
+| GET | `/docs` | `gsh_tp_curriculr_rest_doc_list` |
 | GET | `/doc/{sj}` | `gsh_tp_curriculr_rest_get` |
 | PUT | `/doc/{sj}` | `gsh_tp_curriculr_rest_put` |
 | GET | `/doc/{sj}/revisions` | `gsh_tp_curriculr_rest_revisions_list` |
-| GET | `/doc/{sj}/revisions/{id}` | `gsh_tp_curriculr_rest_revision_get` |
+| GET | `/doc/{sj}/revisions/{id}` | `gsh_tp_curriculr_rest_revisions_get` |
 | GET | `/feed/{sj}/{token}.ics` | `gsh_tp_curriculr_rest_feed` (token-auth, public) |
 | GET | `/feed/{sj}/{token}/{group}.ics` | `gsh_tp_curriculr_rest_feed_group` (token-auth, public, group-filtered) |
 | POST | `/profile-map` | `gsh_tp_curriculr_rest_profile_map_put` (Bearer-auth) |
@@ -78,16 +78,16 @@ Alle Routen außer `/auth/*` und den Token-Feeds; `/health` verlangt ebenfalls B
 
 **Login für mehrere Apps (ab 4.42.0):** `gsh_tp_curriculr_apps()` liefert die App-Registry: `terminplan` (aus `CURRICULR_SPA_URL`/`CURRICULR_ALLOWED_GROUPS`, nicht überschreibbar) plus Einträge anderer Plugins über den Filter `curriculr_apps` (`'<key>' => array( 'url' => 'https://…/', 'groups' => 'GruppeA, GruppeB' )`). `GET /auth/login?app=<key>` wählt die App (ohne `app` = `terminplan`, unbekannt = 400); Token-`aud` und -Gruppen kommen aus dieser App, Rücksprung an ihre URL. Routen anderer Apps prüfen mit `gsh_tp_curriculr_guard_for_app( $req, '<key>' )` (401 falsches/abgelaufenes Token oder fremde `aud`, 403 keine Gruppe der App). `gsh_tp_curriculr_guard_perm()` bleibt für Terminplan-Routen (nur `aud` = Terminplan-URL). CORS: `gsh_tp_curriculr_cors_origin()` spiegelt nur Origins registrierter Apps (inkl. Planer), sonst gilt die gespeicherte bzw. aus `CURRICULR_SPA_URL` abgeleitete Origin. Der Filter läuft mit Priorität 20 nach WordPress-Core und überschreibt dessen Header (Authentifizierung läuft ausschließlich über Bearer-Token, nicht über Cookies).
 
-**Conflict detection:** PUT compares `base_version` in request envelope with current `version` in DB. Mismatch → 409 with `authorName`/`savedAt` from revisions table.
+**Conflict detection:** PUT compares `baseVersion` in request envelope with current `version` in DB. Mismatch → 409 with `authorName`/`savedAt` from revisions table.
 
 ## Database
 
 Two custom tables (created by `gsh_tp_curriculr_install()`, called on `register_activation_hook`):
 
-- `wp_curriculr_docs` — one row per `schuljahr_id`: `sj`, `version`, `stage`, `doc_json`, `updated_at`
-- `wp_curriculr_doc_revisions` — append-only log: `sj`, `version`, `json_str`, `author_sub`, `author_name`, `created_at`. Pruned to 50 per sj by `gsh_tp_curriculr_prune_revisions()`.
+- `wp_curriculr_docs` — one row per school year: `schoolyear` (primary key), `json`, `version`, `stage`, `updated_at`, `updated_by`, `feed_token`
+- `wp_curriculr_doc_revisions` — append-only log: `id`, `schoolyear`, `version`, `json`, `created_at`, `author_sub`, `author_name`. Pruned to 50 per school year by `gsh_tp_curriculr_prune_revisions()`.
 
-DB schema version tracked in `GSH_TP_DB_VERSION` constant. `dbDelta()` handles additive migrations — never drop columns.
+DB schema version is stored in the option `gsh_tp_curriculr_db_version` (currently 4). On a schema change, raise the number in `gsh_tp_curriculr_install()` and in the `admin_init` check at the end of `curriculr-data-layer.php`. `dbDelta()` handles additive migrations — never drop columns.
 
 ## Versioning (4 places must stay in sync)
 
@@ -114,8 +114,10 @@ Only insert tags that apply to the release — omit unused ones.
 
 ## CSS Rule
 
-All CSS lives exclusively in `plugin/assets/css/gsh-terminplan.css`.  
+New CSS goes in `plugin/assets/css/gsh-terminplan.css`. `gsh_tp_css()` still returns an inline `<style>` block for the shortcode; leave its structure alone (see below).  
 Never put CSS in PHP heredocs, `wp_add_inline_style()`, or echo strings.
+
+Die Familienregeln in `.claude/rules/curriculr/` nennen Dateien unter `design/`. In diesem Repo liegen die Tokens in `plugin/assets/css/curriculr-tokens.css`, die Schriften in `plugin/assets/fonts/` und die Logos in `plugin/assets/img/`. `design/curriculr-ui.css`, `design/curriculr-print.css`, `design/check-contrast.mjs` und `design/demo/` gibt es hier nicht.
 
 ## Sections of `gsh-terminplan.php` Not to Touch
 
