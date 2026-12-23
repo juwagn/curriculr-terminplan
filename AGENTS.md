@@ -7,44 +7,25 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 ## Core Principles
 
 - **Simplicity First**: Make every change as simple as possible. Impact minimal code.
-- **No Laziness**: Find root causes. No temporary fixes. Senior developer standards.
+- **Root Causes**: Fix the cause of a problem, not its symptom.
 - **Minimal Impact**: Changes should only touch what's necessary. Avoid introducing bugs.
 
 ---
 
 ## Workflow Orchestration
 
-### 1. Plan Node Default
-- Enter plan mode for ANY non-trivial task (3+ steps or architectural decisions)
-- If something goes sideways, STOP and re-plan immediately - don't keep pushing
-- Use plan mode for verification steps, not just building
-- Write detailed specs upfront to reduce ambiguity
+### 1. Subagents
+- Subagents cost time and tokens: each one rebuilds context and reports back. Use them only for large, independent pieces, such as a wide multi-file investigation
+- Do work that takes a handful of tool calls yourself, including checking your own changes
+- Brief a subagent fully the first time, and don't redo its work
 
-### 2. Subagent Strategy
-- Use subagents liberally to keep main context window clean
-- Offload research, exploration, and parallel analysis to subagents
-- For complex problems, throw more compute at it via subagents
-- One tack per subagent for focused execution
+### 2. Lessons
+- When a user correction will matter in later sessions, add the rule and its reason to `tasks/lessons.md`. Leave out one-off slips
 
-### 3. Self-Improvement Loop
-- After ANY correction from the user: update `tasks/lessons.md` with the pattern
-- Write rules for yourself that prevent the same mistake
-- Ruthlessly iterate on these lessons until mistake rate drops
-- Review lessons at session start for relevant project
+### 3. Verification Before Done
+- Before reporting a change as done, run `php -l` on the changed PHP files and the matching tests in `tests/curriculr/`, and report the results
 
-### 4. Verification Before Done
-- Never mark a task complete without proving it works
-- Diff behavior between main and your changes when relevant
-- Ask yourself: "Would a staff engineer approve this?"
-- Run tests, check logs, demonstrate correctness
-
-### 5. Demand Elegance (Balanced)
-- For non-trivial changes: pause and ask "is there a more elegant way?"
-- If a fix feels hacky: "Knowing everything I know now, implement the elegant solution"
-- Skip this for simple, obvious fixes - don't over-engineer
-- Challenge your own work before presenting it
-
-### 6. Autonomous Bug Fixing
+### 4. Autonomous Bug Fixing
 - When given a bug report: just fix it. Don't ask for hand-holding
 - Point at logs, errors, failing tests - then resolve them
 - Zero context switching required from the user
@@ -59,14 +40,13 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 3. **Track Progress**: Mark items complete as you go
 4. **Explain Changes**: High-level summary at each step
 5. **Document Results**: Add review section to `tasks/todo.md`
-6. **Capture Lessons**: Update `tasks/lessons.md` after corrections
 
 ---
 
 ## Projektstruktur
 
-- `plugin/gsh-terminplan.php` – gesamtes Plugin (PHP, Inline-JS, ~7000 Zeilen)
-- `plugin/assets/css/gsh-terminplan.css` – gesamtes CSS (nie Inline-CSS in PHP)
+- `plugin/gsh-terminplan.php` – Hauptdatei (Admin-UI, Shortcode, iCal, Inline-JS und -CSS); lädt `curriculr-auth.php`, `curriculr-guard.php`, `curriculr-data-layer.php` und `curriculr-year-calendar.php`
+- `plugin/assets/css/gsh-terminplan.css` – Stylesheet für alles neue CSS (nie neues Inline-CSS in PHP)
 - `Backup/` – ältere Versionen (nicht anfassen)
 - `konverter/` – standalone HTML-Tool (unabhängig vom Plugin)
 - `prompts/` – Implementierungs-Prompts für Features
@@ -81,9 +61,9 @@ Kein npm, kein Composer, keine Kompilierung. Änderungen direkt in den Quelldate
 
 ## PHP-Syntaxprüfung
 
-Nach jeder Änderung an `gsh-terminplan.php` ausführen:
+Nach jeder PHP-Änderung ausführen:
 ```bash
-php -l plugin/gsh-terminplan.php
+for f in plugin/*.php; do php -l "$f"; done
 ```
 Kein Deployment ohne sauberes `No syntax errors detected`.
 
@@ -121,15 +101,15 @@ Alles CSS ausschließlich in `plugin/assets/css/gsh-terminplan.css`. Niemals CSS
 
 ## Datenmodell
 
-- Alle Profile in `gsh_tp_profiles` (serialisiertes Array, autoload=true, max 5)
-- Pro Profil: `id`, `label`, `ical_url`, `cache_duration`, `quartal_grenzen`, `schuljahr_start`, `is_active`, `is_draft`
+- Quelle ist `gsh_tp_schoolyears` (serialisiertes Array, autoload=true, max. 5 Schuljahre). Pro Schuljahr: `key`, `is_active`, `created`, `shared` (`cache_duration`, `quartal_grenzen`, `schuljahr_start`) und `calendars[]` (`group`, `label`, `ical_url`, `is_draft`, `managed`, `orphaned`)
+- `gsh_tp_get_profiles()` leitet daraus die flachen Profile ab (`id`, `label`, `ical_url`, …). `gsh_tp_profiles` ist nur noch Rückfall für Installationen vor der Migration
 - Cache-Keys pro Profil: `gsh_tp_ical_{pid}`, `gsh_tp_backup_{pid}`, `gsh_tp_fresh_{pid}` (Transient), `gsh_tp_sync_{pid}`, `gsh_tp_snap_{pid}` (Transient), `gsh_tp_chg_{pid}` (Transient)
 
 ---
 
 ## Kategorien
 
-- `GSH_TP_DEFAULT_CATEGORIES` – 6 Standardkategorien, jede mit `id`, `label`, `color`, `slug`, `keywords[]`
+- `GSH_TP_DEFAULT_CATEGORIES` – 7 Standardkategorien, jede mit `id`, `label`, `color`, `slug`, `keywords[]`
 - `id` ist immutabel (Anker für Keyword-Matching)
 - `slug` wird aus `label` generiert (Umlaut-Normalisierung: ä→ae etc.) – CSS-Klasse + Filter-Key
 - Keyword-Matching: `gsh_tp_assign_categories_to_event()` liest `$cat['keywords']` – kein hardcodierter `match()`-Block
