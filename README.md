@@ -280,7 +280,6 @@ website/
   downloads/
     Terminplan_Schulwochen_Vorlage.xlsx   # Aktuelle Vorlage
     Terminplan_Konverter.html             # Konverter-Tool (Mirror)
-    gsh-terminplan.zip                    # Plugin-ZIP
 
 docs/
   schuljahreswechsel-anleitung.md # Detaillierte Jahresanleitung
@@ -346,6 +345,9 @@ Bei jedem Release müssen genau diese fünf Stellen auf `X.Y.Z` gesetzt werden:
 ---
 
 ## Changelog
+
+### Website (Dezember 2026)
+- [FIX] Plugin-Download führt zum neuesten GitHub Release statt zur veralteten Version 4.0.0
 
 ### Website (Oktober 2026)
 - [DESIGN] Website nach den Curricu:lr-Designregeln neu aufgebaut: Inter lokal statt Google Fonts, Tokens und Logo aus `curriculr-design`, keine Verläufe, Schatten oder Emojis, Schulwochen-Spalte und goldener Doppelpunkt als Erkennungszeichen, Anrede „Sie“, Dunkelmodus, Skip-Link, Druck als PDF ohne zerschnittene Blöcke
