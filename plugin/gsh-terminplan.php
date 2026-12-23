@@ -10015,6 +10015,7 @@ function gtpSwitchTab(q){
   if(t){t.classList.add("gtp-tab-on");t.setAttribute("aria-selected","true");}
   var gw=document.getElementById("gtp");
   if(gw) gw.dataset.q=String(q);
+  gtpUpdateStickyOffsets();
 }
 
 /**
@@ -10141,6 +10142,7 @@ function gtpSetView(v,persist){
     b.setAttribute("aria-pressed",on?"true":"false");
   });
   gtpYearClose();
+  gtpUpdateStickyOffsets();
   if(persist!==false){try{localStorage.setItem(GTP_VIEW_KEY,v);}catch(e){}}
 }
 
@@ -10611,12 +10613,23 @@ function gtpSearchJump(q){
    ════════════════════════════════════════════════════════ */
 
 /**
+ * Returns the table head of the visible quarter. Heads in hidden panels measure 0 px.
+ */
+function gtpActiveThead(){
+  var thead=null;
+  document.querySelectorAll(".gtp-qp").forEach(function(panel){
+    if(!thead&&panel.style.display!=="none") thead=panel.querySelector(".gt thead");
+  });
+  return thead||document.querySelector(".gt thead");
+}
+
+/**
  * Setzt --gtp-thead-top und --gtp-scroll-margin anhand gemessener Höhen.
- * Läuft bei DOMContentLoaded, load und resize.
+ * Läuft bei DOMContentLoaded, load, resize und nach jedem Wechsel von Quartal oder Darstellung.
  */
 function gtpUpdateStickyOffsets(){
   var tabs=document.querySelector(".gtp-tabs");
-  var thead=document.querySelector(".gt thead");
+  var thead=gtpActiveThead();
   if(!tabs||!thead) return;
   var bar=document.getElementById("wpadminbar");
   var barH=bar?bar.offsetHeight:0;
@@ -10640,7 +10653,7 @@ function gtpStickyH(){
   if(bar) h+=bar.offsetHeight;
   var tabs=document.querySelector(".gtp-tabs");
   if(tabs) h+=tabs.offsetHeight;
-  var thead=document.querySelector(".gt thead");
+  var thead=gtpActiveThead();
   if(thead) h+=thead.offsetHeight;
   return h;
 }
