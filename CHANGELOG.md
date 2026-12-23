@@ -15,6 +15,7 @@ Frühere Änderungen stehen im Plugin unter **Einstellungen → Schul-Terminplan
 ### Behoben
 - Konverter: Beim Import der Schulwochen-Vorlage gehen die Herbstferien nicht mehr verloren, wenn die erste Zeile im Blatt „Ferien“ leer ist.
 - Konverter 2.5: Der Excel-Export funktioniert wieder.
+- Darstellung **Raster**: Sprünge zu Suchtreffern und Wochen landen nach einem Quartalswechsel nicht mehr teilweise unter der Kopfzeile.
 
 ### Sicherheit
 - Konverter: Excel-Bibliothek SheetJS auf 0.20.3 aktualisiert.

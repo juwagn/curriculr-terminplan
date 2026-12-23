@@ -200,4 +200,13 @@ gsh_assert_contains( $main_src, 'function gtpPdfYear(', 'Jahreskalender-Druck vo
 gsh_assert_contains( $main_src, 'onclick="gtpPdfYear(this)"', 'Export-Menü bietet Jahreskalender drucken' );
 gsh_assert_contains( $main_src, 'data-sj="', 'Schuljahr steht als Datenattribut am Container' );
 
+// Sticky offsets: measure the visible quarter and refresh after switching quarter or view.
+$sticky_js = gsh_tp_js();
+gsh_assert_eq( substr_count( $sticky_js, 'var thead=gtpActiveThead();' ), 2, 'Kopfzeilenhöhe kommt aus dem sichtbaren Quartal' );
+foreach ( array( 'gtpSwitchTab(q)', 'gtpSetView(v,persist)' ) as $fn ) {
+    $body = strstr( $sticky_js, 'function ' . $fn . '{' );
+    $body = (string) substr( (string) $body, 0, (int) strpos( (string) $body, "\n}" ) );
+    gsh_assert_contains( $body, 'gtpUpdateStickyOffsets();', $fn . ' misst die Kopfzeile neu' );
+}
+
 gsh_test_done();
