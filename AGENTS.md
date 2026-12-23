@@ -35,8 +35,8 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 
 ## Task Management
 
-1. **Plan First**: Write plan to `tasks/todo.md` with checkable items
-2. **Verify Plan**: Check in before starting implementation
+1. **Plan**: For larger changes, write a plan to `docs/plans/JJJJ-MM-TT-<thema>.md`; track open items in `tasks/todo.md`
+2. **Check In**: Ask before merging to `main`, tagging or publishing a release, deploying to WordPress, deleting data, or changing the database schema. Start everything else without asking
 3. **Track Progress**: Mark items complete as you go
 4. **Explain Changes**: High-level summary at each step
 5. **Document Results**: Add review section to `tasks/todo.md`
@@ -69,12 +69,13 @@ Kein Deployment ohne sauberes `No syntax errors detected`.
 
 ---
 
-## Versioning – alle vier Stellen müssen immer synchron sein
+## Versioning – alle fünf Stellen müssen immer synchron sein
 
 1. Plugin-Header: `Version: X.Y.Z`
 2. `define('GSH_TP_VERSION', 'X.Y.Z')`
 3. `gsh_tp_changelog()` – neuen Eintrag oben einfügen
 4. Changelog im Plugin-Header-Kommentar
+5. `CHANGELOG.md`: `## [Unreleased]` → `## [X.Y.Z] – JJJJ-MM-TT`, darüber ein neuer leerer Abschnitt `## [Unreleased]`
 
 Bump-Regel: Bugfix → patch, neues Feature → minor, Breaking Change → major.
 
@@ -144,5 +145,5 @@ Alles CSS ausschließlich in `plugin/assets/css/gsh-terminplan.css`. Niemals CSS
 ## Sprache
 
 - Code-Bezeichner: Englisch
-- Kommentare: Deutsch
+- Neue Code-Kommentare: Englisch (vorhandene deutsche Kommentare bleiben)
 - WordPress Coding Standards

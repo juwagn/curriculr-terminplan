@@ -108,6 +108,8 @@ Check before committing that the new version appears in all five places:
 grep -nF "X.Y.Z" plugin/gsh-terminplan.php CHANGELOG.md
 ```
 
+`.github/workflows/release.yml` gibt es ebenfalls nicht: Das Paket wird von Hand gebaut, Ablauf in `docs/entwicklung/release-checkliste.md`. Den Workflow nur auf ausdrücklichen Auftrag anlegen.
+
 Bump rule: bugfix → patch, new feature → minor, breaking REST/DB change → major.
 
 ### Changelog Tags
@@ -120,6 +122,7 @@ Bump rule: bugfix → patch, new feature → minor, breaking REST/DB change → 
 | `UX` | UX/Layout-Verbesserung ohne neues Feature |
 | `DESIGN` | Rein visuelle Änderung (Farben, Spacing) |
 | `INFRA` | Intern/Tooling, kein user-sichtbarer Effekt |
+| `DOCS` | Neue oder geänderte Anleitung |
 
 Only insert tags that apply to the release — omit unused ones.
 
@@ -158,5 +161,5 @@ These are never echoed, never committed. Tests mock them with `define()` at the 
 
 ## Language
 
-- Identifiers/comments: English (code) or German (WP admin UI strings)
+- Identifiers and new code comments: English (existing German comments stay). WP admin UI strings: German
 - WordPress Coding Standards for PHP style
