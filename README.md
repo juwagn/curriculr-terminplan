@@ -2,7 +2,7 @@
 
 **Digitaler Schulkalender für WordPress — aus IServ direkt auf die Schulwebsite.**
 
-Version **4.20.0** · PHP 8.0+ · WordPress 6.0+ · GPL v2
+Version und Änderungen: [CHANGELOG.md](CHANGELOG.md) · PHP 8.0+ · WordPress 6.0+ · GPL v2
 
 [![Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/X8X61ZEMZ7)
 
@@ -308,9 +308,9 @@ Erwartete Ausgabe: `No syntax errors detected in plugin/gsh-terminplan.php`
 
 Alles CSS **ausschließlich** in `plugin/assets/css/gsh-terminplan.css`. Kein Inline-CSS in PHP-Strings oder Heredocs.
 
-### Versionierung — alle vier Stellen synchron halten
+### Versionierung — alle fünf Stellen synchron halten
 
-Bei jedem Release müssen genau diese vier Stellen auf `X.Y.Z` gesetzt werden:
+Bei jedem Release müssen genau diese fünf Stellen auf `X.Y.Z` gesetzt werden:
 
 | # | Datei / Stelle | Beispiel |
 |---|---|---|
@@ -318,6 +318,7 @@ Bei jedem Release müssen genau diese vier Stellen auf `X.Y.Z` gesetzt werden:
 | 2 | PHP-Konstante in `gsh-terminplan.php` | `define('GSH_TP_VERSION', '4.12.0')` |
 | 3 | `gsh_tp_changelog()` — neuer Eintrag oben | `'version' => '4.12.0'` |
 | 4 | Plugin-Header-Kommentar `Changelog X.Y.Z:` | neuer Block oben |
+| 5 | `CHANGELOG.md`: `[Unreleased]` wird zum Versionsabschnitt | `## [4.12.0] – JJJJ-MM-TT` |
 
 **Bump-Regel:** Bugfix → Patch, neues Feature → Minor, Breaking Change → Major.
 
@@ -458,3 +459,5 @@ Bei jedem Release müssen genau diese vier Stellen auf `X.Y.Z` gesetzt werden:
 ## Lizenz
 
 GPL v2 or later — freie Nutzung, Weitergabe und Modifikation unter gleicher Lizenz.
+
+Vollständiger Text: [LICENSE](LICENSE). Fremde Bestandteile und ihre Lizenzen: [THIRD_PARTY.md](THIRD_PARTY.md).
