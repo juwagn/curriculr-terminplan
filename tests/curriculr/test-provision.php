@@ -147,6 +147,8 @@ $too_many = array( 'G1','G2','G3','G4','G5','G6','G7','G8' ); // 8 groups + 1 ma
 $GLOBALS['_wp_options'] = array(); // fresh
 $resp_limit = gsh_tp_curriculr_provision_schoolyear( 'sj_test', 'Test', $too_many );
 gsh_assert_eq( $resp_limit->status, 400, '9 calendars → 400 limit error' );
+gsh_assert_eq( $resp_limit->data['code'], 'limit_exceeded', 'limit error keeps its code' );
+gsh_assert_contains( $resp_limit->data['message'], 'höchstens sieben Gruppenkalender', 'limit error is readable' );
 
 // Response includes calendars array
 $GLOBALS['_wp_options'] = array();

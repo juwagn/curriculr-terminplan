@@ -63,6 +63,8 @@ file_put_contents( "$backup_root/sj_2026_27-{$old_stamp}.json", '{}' );
 file_put_contents( "$backup_root/sj_2026_27-{$old_stamp}.ics", 'BEGIN:VCALENDAR' );
 $fresh_stamp = gmdate( 'Y-m-d' );
 file_put_contents( "$backup_root/sj_old_year-{$old_stamp}.json", '{}' );
+$recent_stamp = gmdate( 'Y-m-d', time() - 5 * 86400 );
+file_put_contents( "$backup_root/sj_2026_27-{$recent_stamp}.json", '{}' );
 
 function wp_upload_dir() {
     global $upload_basedir;
@@ -70,6 +72,7 @@ function wp_upload_dir() {
 }
 function wp_mkdir_p( $dir ) { if ( ! is_dir( $dir ) ) { mkdir( $dir, 0777, true ); } }
 function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( $k ) ); }
+function wp_salt( $scheme = 'auth' ) { return 'synthetic-salt'; }
 function WP_Filesystem() { return true; }
 $GLOBALS['wp_filesystem'] = new Gsh_Fake_Backup_Filesystem();
 
@@ -83,7 +86,13 @@ gsh_assert_true( in_array( '.htaccess', $names, true ), 'backup_cron creates .ht
 gsh_assert_true( ! in_array( "sj_2026_27-{$old_stamp}.json", $names, true ), 'expired json backup pruned' );
 gsh_assert_true( ! in_array( "sj_2026_27-{$old_stamp}.ics", $names, true ), 'expired ics backup pruned' );
 gsh_assert_true( ! in_array( "sj_old_year-{$old_stamp}.json", $names, true ), 'expired backup of a since-removed schoolyear is also pruned' );
-gsh_assert_true( in_array( "sj_2026_27-{$fresh_stamp}.json", $names, true ), 'freshly written backup for current run is kept' );
+$fresh_name = curriculr_tp_backup_basename( 'sj_2026_27', $fresh_stamp ) . '.json';
+gsh_assert_true( in_array( $fresh_name, $names, true ), 'freshly written backup for current run is kept' );
+gsh_assert_eq( preg_match( '/^sj_2026_27-[0-9a-f]{32}-\d{4}-\d{2}-\d{2}\.json$/', $fresh_name ), 1, 'backup name contains an unguessable part' );
+gsh_assert_true( ! in_array( "sj_2026_27-{$fresh_stamp}.json", $names, true ), 'no backup under the short name' );
+gsh_assert_true( ! in_array( "sj_2026_27-{$recent_stamp}.json", $names, true ), 'older backup is renamed' );
+gsh_assert_true( in_array( curriculr_tp_backup_basename( 'sj_2026_27', $recent_stamp ) . '.json', $names, true ), 'renamed backup is kept' );
+gsh_assert_eq( gsh_tp_curriculr_backup_is_expired( curriculr_tp_backup_basename( 'sj', '2026-01-01' ) . '.ics', $now ), true, 'retention recognises the new names' );
 
 // Aufraeumen.
 foreach ( array_diff( scandir( $backup_root ), array( '.', '..' ) ) as $f ) {

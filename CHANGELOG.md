@@ -6,6 +6,34 @@ Frühere Änderungen stehen im Plugin unter **Einstellungen → Schul-Terminplan
 
 ## [Unreleased]
 
+## [5.0.0] – 2026-12-24
+
+### Neu
+- Kalender-Links lassen sich je Schuljahr erneuern: **Einstellungen → Schul-Terminplan → Kalender-Links**.
+- Weitere Schuljahre lassen sich für den Umschalter auf der Website freigeben.
+
+### Geändert
+- Jede Gruppe hat einen eigenen Kalender-Link. Beim Update werden die Links aller Schuljahre mit Gruppen einmalig erneuert.
+- Besucher können über den Umschalter nur das aktive Schuljahr und freigegebene Schuljahre öffnen.
+- Neue Kalender beginnen als Entwurf. **Als aktives Schuljahr setzen** macht den Kalender „Alle Termine“ sichtbar.
+- Die Entwurf-Vorschau zeigt neue Schuljahre aus dem Planer ohne weiteren Schritt.
+- Die täglichen Sicherungen im Upload-Verzeichnis haben neue Dateinamen. Vorhandene Dateien werden umbenannt.
+- Schnittstelle zum Planer: Schuljahresdaten werden beim Speichern geprüft. Bei einem Bearbeitungskonflikt nennt die Antwort auch die Stufe, und die Versionsnummer in der Versionsliste ist eine Zahl.
+
+### Behoben
+- Ansichten einer Gruppe zeigen auch bei Wochenend-Terminen und Anmerkungen nur, was zu dieser Gruppe gehört.
+- Bei mehr als sieben Gruppenkalendern erscheint eine verständliche Meldung.
+- Gruppen mit ähnlichen Namen wie „Jg. 1/2“ und „Jg. 12“ haben getrennte Kalender.
+- Kalender-Links funktionieren auch bei Gruppennamen mit Schrägstrich oder Anführungszeichen, wenn WordPress einfache Permalinks nutzt.
+
+### Was Sie beim Update tun müssen
+1. Erstellen Sie eine Datensicherung und installieren Sie die neue Version.
+2. Öffnen Sie **Einstellungen → Schul-Terminplan**. Der Hinweis nennt die betroffenen Schuljahre.
+3. Richten Sie das Kalender-Abo in IServ mit dem neuen Link neu ein.
+4. Geben Sie die neuen Links an alle weiter, die den Kalender abonniert haben. Gruppen erhalten nur den Link ihrer Gruppe.
+5. Senden Sie den Plan im Planer erneut und führen Sie **Kalender einrichten** aus. Erst danach zeigt der Planer die neuen Links.
+6. Prüfen Sie Seiten mit eigenen Links auf ältere Schuljahre. Geben Sie diese Schuljahre bei Bedarf für den Umschalter frei.
+
 ## [4.47.1] – 2026-12-23
 
 ### Neu

@@ -89,7 +89,7 @@ $GLOBALS['_wp_options'] = array(
 );
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['_wp_options'] ) ? $GLOBALS['_wp_options'][ $k ] : $d; }
 function update_option( $k, $v ) { $GLOBALS['_wp_options'][ $k ] = $v; return true; }
-$GLOBALS['wpdb'] = new class { public $prefix = 'wp_'; public $last_error = ''; function prepare( $q ) { return $q; } function get_row() { return null; } function get_var() { return ''; } function get_results() { return array(); } function esc_like( $s ) { return $s; } };
+$GLOBALS['wpdb'] = new class { public $prefix = 'wp_'; public $last_error = ''; function prepare( $q ) { return $q; } function get_row() { return null; } function get_var() { return ''; } function get_results( $q = '' ) { return false !== strpos( $q, 'feed_token' ) ? array( array( 'schoolyear' => 'sj_2026_27', 'json' => '{}', 'feed_token' => 'Demo' ) ) : array(); } function esc_like( $s ) { return $s; } };
 
 require __DIR__ . '/../../plugin/gsh-terminplan.php';
 
@@ -115,6 +115,8 @@ $pages = array(
     'Hilfe'       => gsh_render( 'gsh_tp_settings_page', '_hilfe' ),
     'Datensicherung' => gsh_render( 'gsh_tp_backup_page', '' ),
 );
+
+gsh_assert_contains( $pages['Schuljahre'], 'name="curriculr_tp_renew_confirm"', 'Schuljahre: Abschnitt Kalender-Links mit Bestätigung' );
 
 foreach ( $pages as $name => $html ) {
     $x = gsh_dom( $html );
