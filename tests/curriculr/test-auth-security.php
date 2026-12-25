@@ -58,7 +58,9 @@ if ( in_array( $mode, array( 'feed', 'feed_group' ), true ) ) {
         echo "PASS: valid feed bypasses saturated bucket without counting\n";
     } );
     ob_start();
-    call_user_func( 'gsh_tp_curriculr_rest_' . $mode, array( 'sj' => 'sj_2026_27', 'token' => 'synthetic-feed-token', 'group' => 'Eltern' ) );
+    // The group route expects the key of the group, not the full key.
+    $key = 'feed' === $mode ? 'synthetic-feed-token' : curriculr_tp_group_feed_key( 'synthetic-feed-token', 'Eltern' );
+    call_user_func( 'gsh_tp_curriculr_rest_' . $mode, array( 'sj' => 'sj_2026_27', 'token' => $key, 'group' => 'Eltern' ) );
 }
 
 if ( $mode === 'missing' ) {

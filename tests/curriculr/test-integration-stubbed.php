@@ -86,6 +86,7 @@ function current_time( $t ) { return '2026-01-01 12:00:00'; }
 function get_current_user_id() { return 7; }
 function wp_json_encode( $d ) { return json_encode( $d ); }
 function current_user_can( $c ) { return true; }
+function wp_unslash( $v ) { return is_string( $v ) ? stripslashes( $v ) : $v; }
 function wp_salt( $scheme = 'auth' ) { return 'synthetic-wordpress-salt'; }
 function rest_url( $p ) { return 'https://wp.test/wp-json/' . $p; }
 function gsh_tp_get_profiles() { return $GLOBALS['profiles'] ?? array(); }
@@ -162,6 +163,10 @@ gsh_assert_eq( $bad->status, 400, 'rest_put invalid envelope -> 400' );
 
 $conf = gsh_tp_curriculr_rest_put( new Gsh_Fake_Req( array( 'doc' => $doc, 'baseVersion' => 0 ), array( 'sj' => 'sj_2026_27' ) ) );
 gsh_assert_true( $conf->status === 409 && $conf->data['error'] === 'conflict', 'rest_put stale -> 409 conflict' );
+gsh_assert_eq( $conf->data['stage'], 'entwurf', '409 names the stored stage' );
+foreach ( $GLOBALS['wpdb']->revs as $k => $rev_row ) { $GLOBALS['wpdb']->revs[ $k ]['version'] = (string) $rev_row['version']; } // MySQL delivers text
+$rev_list = gsh_tp_curriculr_rest_revisions_list( new Gsh_Fake_Req( array(), array( 'sj' => 'sj_2026_27' ) ) );
+gsh_assert_true( is_int( $rev_list->data[0]['version'] ), '/revisions delivers version as number' );
 
 $GLOBALS['refreshed'] = array();
 $good = gsh_tp_curriculr_rest_put( new Gsh_Fake_Req( array( 'doc' => $doc, 'baseVersion' => 2 ), array( 'sj' => 'sj_2026_27' ) ) );

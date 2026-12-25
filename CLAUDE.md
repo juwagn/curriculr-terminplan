@@ -37,7 +37,7 @@ VER=$(grep "define.*GSH_TP_VERSION" gsh-terminplan.php | grep -oE "[0-9]+\.[0-9]
 zip ../../curriculr-terminplan-$VER.zip *.php   # alle PHP-Dateien (neue Dateien fehlen nie im ZIP)
 zip -r ../../curriculr-terminplan-$VER.zip assets/
 ```
-ZIP contents: 7 PHP files at root (`*.php`, incl. `curriculr-year-calendar.php`, `page-terminplan-entwurf.php` + `page-terminplan-kiosk.php` page templates, loaded from the plugin dir) + `assets/css/design-tokens.css` + `assets/css/gsh-terminplan.css` + `assets/css/curriculr-tokens.css` (Kopie aus curriculr-design, nicht ändern) + `assets/fonts/` + `assets/js/` + `assets/licenses/` + `assets/img/` (Logos nach Paketnamen: `curriculr-icon.svg`, `curriculr-logo-auf-hell.svg`, `curriculr-logo-auf-dunkel.svg`).
+ZIP contents: 8 PHP files at root (`*.php`, incl. `curriculr-feed-links.php`, `curriculr-year-calendar.php`, `page-terminplan-entwurf.php` + `page-terminplan-kiosk.php` page templates, loaded from the plugin dir) + `assets/css/design-tokens.css` + `assets/css/gsh-terminplan.css` + `assets/css/curriculr-tokens.css` (Kopie aus curriculr-design, nicht ändern) + `assets/fonts/` + `assets/js/` + `assets/licenses/` + `assets/img/` (Logos nach Paketnamen: `curriculr-icon.svg`, `curriculr-logo-auf-hell.svg`, `curriculr-logo-auf-dunkel.svg`).
 
 ## Plugin File Architecture
 
@@ -51,6 +51,8 @@ plugin/
                               #   for all curriculr/v1 routes
   curriculr-data-layer.php    # REST curriculr/v1: doc GET/PUT, revisions, ICS feed,
                               #   DB install/migrate, snapshot, stage management
+  curriculr-feed-links.php    # Feed keys (full/group), renewal, public visibility rules,
+                              #   one-time update steps; loaded by curriculr-data-layer.php
   curriculr-year-calendar.php # Year calendar (loaded last)
   page-terminplan-entwurf.php # Page template: draft view
   page-terminplan-kiosk.php   # Page template: kiosk view
@@ -77,6 +79,10 @@ Alle Routen außer `/auth/*` und den Token-Feeds; `/health` verlangt ebenfalls B
 | POST | `/auth/token` | (curriculr-auth) app-token exchange |
 
 **Login für mehrere Apps (ab 4.42.0):** `gsh_tp_curriculr_apps()` liefert die App-Registry: `terminplan` (aus `CURRICULR_SPA_URL`/`CURRICULR_ALLOWED_GROUPS`, nicht überschreibbar) plus Einträge anderer Plugins über den Filter `curriculr_apps` (`'<key>' => array( 'url' => 'https://…/', 'groups' => 'GruppeA, GruppeB' )`). `GET /auth/login?app=<key>` wählt die App (ohne `app` = `terminplan`, unbekannt = 400); Token-`aud` und -Gruppen kommen aus dieser App, Rücksprung an ihre URL. Routen anderer Apps prüfen mit `gsh_tp_curriculr_guard_for_app( $req, '<key>' )` (401 falsches/abgelaufenes Token oder fremde `aud`, 403 keine Gruppe der App). `gsh_tp_curriculr_guard_perm()` bleibt für Terminplan-Routen (nur `aud` = Terminplan-URL). CORS: `gsh_tp_curriculr_cors_origin()` spiegelt nur Origins registrierter Apps (inkl. Planer), sonst gilt die gespeicherte bzw. aus `CURRICULR_SPA_URL` abgeleitete Origin. Der Filter läuft mit Priorität 20 nach WordPress-Core und überschreibt dessen Header (Authentifizierung läuft ausschließlich über Bearer-Token, nicht über Cookies).
+
+**Feed-Schlüssel (ab 5.0.0):** `feed_token` ist der Schlüssel des Gesamtkalenders. Gruppen-Links tragen `curriculr_tp_group_feed_key()` (HMAC aus Gesamtschlüssel und normalisiertem Gruppennamen); die Gruppen-Route nimmt nur diesen an. `curriculr_tp_renew_feed_key()` ersetzt den Schlüssel eines Schuljahres und aktualisiert alle gespeicherten Adressen. `gsh_tp_curriculr_repo_put()` schreibt einen vorhandenen Schlüssel nie zurück.
+
+**Sichtbarkeit (ab 5.0.0):** `?sj=` öffnet nur Kalender, für die `curriculr_tp_is_listed()` gilt (aktiv oder `in_switcher`, kein Entwurf). Öffentliche Ansichten bestimmen ihr Standard-Schuljahr mit `curriculr_tp_default_profile_id()`, nicht mit `gsh_tp_active_profile_id()`.
 
 **Conflict detection:** PUT compares `baseVersion` in request envelope with current `version` in DB. Mismatch → 409 with `authorName`/`savedAt` from revisions table.
 

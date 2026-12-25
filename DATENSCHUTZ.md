@@ -1,6 +1,6 @@
 # Datenschutz – Curricu:lr Terminplan
 
-Diese Beschreibung erläutert die technische Datenverarbeitung des WordPress-Plugins ab Version 4.46.3.
+Diese Beschreibung erläutert die technische Datenverarbeitung des WordPress-Plugins ab Version 5.0.0.
 Verantwortlich für den Einsatz und das Datenschutzkonzept ist die jeweilige Schule.
 Die Beschreibung ersetzt nicht die Datenschutzerklärung der Schule.
 
@@ -18,7 +18,8 @@ Schülerlisten, Noten, Gesundheits- und Beratungsdaten sind nicht für dieses Pr
 | Frühere Planstände mit IServ-Kennung (`author_sub`), Anzeigename (`author_name`) und Zeitpunkt | Tabelle `<präfix>curriculr_doc_revisions`, zur Wiederherstellung und Zuordnung von Änderungen |
 | Einstellungen, Schuljahre, Profile, Kalender-Adressen und Feed-Token | WordPress-Optionen der Schule |
 | Kalenderdaten, letzter Vergleichsstand und Änderungshinweise | WordPress-Optionen und Transients, für Anzeige und Zwischenspeicherung |
-| Tägliche Sicherungen der Pläne als JSON und ICS | `uploads/curriculr-backups/` innerhalb des WordPress-Upload-Verzeichnisses |
+| Tägliche Sicherungen der Pläne als JSON und ICS | `uploads/curriculr-backups/` innerhalb des WordPress-Upload-Verzeichnisses. Die Dateinamen enthalten einen nicht erratbaren Teil; der Webserver sollte den Zugriff auf dieses Verzeichnis zusätzlich sperren |
+| Zeitpunkt der letzten Erneuerung der Kalender-Links je Schuljahr | WordPress-Option, zur Anzeige im Backend |
 | Synchronisationsstatus, Zeitpunkt, Ereignisanzahl, Laufzeit und Fehlermeldung | WordPress-Optionen, zur technischen Diagnose |
 | Feedback: optionaler Absendername, Nachricht, Kategorie, Zeitpunkt, Versandstatus und gesalzener IP-Hash | WordPress-Option `gsh_tp_feedback_log`; außerdem Versand per E-Mail |
 | Anmelde-Zwischenstände und Zähler zur Abrufbegrenzung | Zeitlich begrenzte WordPress-Transients; je nach WordPress-Konfiguration in Datenbank oder Objekt-Cache |
@@ -74,7 +75,9 @@ Anmelde-Handler in [curriculr-auth.php](plugin/curriculr-auth.php).
   Das Hosting der jeweiligen App wird durch ihre Konfiguration bestimmt.
   Beim Laden einer extern gehosteten App erhält deren Hosting-Anbieter die üblichen Verbindungsdaten des Browsers.
 - **Website und Kalender-Abonnenten:** Das Plugin liefert Termine an Besucher und an Kalender-Apps, einschließlich IServ, aus.
-  Kalender-Abos erzeugen Kopien bei den Empfängern. Feed-Adressen enthalten ein Zugriffstoken und können auf der Website sichtbar sein.
+  Kalender-Abos erzeugen Kopien bei den Empfängern. Feed-Adressen enthalten einen Zugriffsschlüssel und können auf der Website sichtbar sein.
+  Der Link zum Gesamtkalender enthält alle Termine mit Ort, Notizen und Gruppen. Jede Gruppe hat einen eigenen Schlüssel, der nur ihren Kalender öffnet.
+  Unter **Einstellungen → Schul-Terminplan → Kalender-Links** lassen sich alle Links eines Schuljahres ersetzen. Bereits abgerufene Kopien bleiben bei den Empfängern.
   Behandeln Sie Kalender-Abos daher nicht als vertraulichen Übertragungsweg.
 - **Feedback-E-Mail:** Das Plugin sendet Absendername, Nachricht, Kategorie sowie Website-Adresse und Zeitpunkt über `wp_mail()`.
   Empfänger ist die konfigurierte Feedback-Adresse, ersatzweise die WordPress-Administratoradresse.

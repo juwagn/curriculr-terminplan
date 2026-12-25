@@ -19,6 +19,8 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'GSH_TP_CURRICULR_TEST' ) ) {
 
 /* ---------- Pure: ICS-Erzeugung (spiegelt ics-export.ts buildIcs) ---------- */
 
+require_once __DIR__ . '/curriculr-feed-links.php';
+
 function gsh_tp_curriculr_ics_escape( $s ) {
     $s = str_replace( '\\', '\\\\', (string) $s );
     $s = str_replace( ',',  '\\,',  $s );
@@ -169,6 +171,12 @@ function gsh_tp_curriculr_build_ics( $doc, $target_group = null ) {
             if ( null !== $target_group && ! gsh_tp_curriculr_event_in_group( $e, $target_group ) ) {
                 continue;
             }
+            if ( null !== $target_group && is_array( $e ) && isset( $e['groups'] ) ) {
+                // Do not tell one group which other groups are involved.
+                $e['groups'] = array_values( array_filter( (array) $e['groups'], static function ( $g ) use ( $target_group ) {
+                    return gsh_tp_curriculr_norm_group( $g ) === gsh_tp_curriculr_norm_group( $target_group );
+                } ) );
+            }
             $lines = array_merge( $lines, gsh_tp_curriculr_build_event( $e, $cats_by_id ) );
         }
     }
@@ -231,6 +239,9 @@ function gsh_tp_curriculr_validate_envelope( $body ) {
                 $errors[] = 'invalid_event_' . $i;
             }
         }
+        if ( isset( $body['doc']['schoolyear'] ) ) {
+            $errors = array_merge( $errors, gsh_tp_curriculr_validate_schoolyear( $body['doc']['schoolyear'] ) );
+        }
         if ( isset( $body['doc']['annotations'] ) && ! is_array( $body['doc']['annotations'] ) ) {
             $errors[] = 'annotations_invalid';
         } elseif ( isset( $body['doc']['annotations'] ) ) {
@@ -245,6 +256,62 @@ function gsh_tp_curriculr_validate_envelope( $body ) {
         $errors[] = 'baseVersion_missing';
     }
     return array( 'valid' => empty( $errors ), 'errors' => $errors );
+}
+
+/**
+ * School year data: real calendar dates and a plausible period. Missing fields are
+ * accepted (older documents); a field that is present must be valid.
+ *
+ * @return string[] Error codes, empty if valid.
+ */
+function gsh_tp_curriculr_validate_schoolyear( $sy ) {
+    if ( ! is_array( $sy ) ) {
+        return array( 'schoolyear_invalid' );
+    }
+    $errors  = array();
+    $is_date = static function ( $d ) {
+        return gsh_tp_curriculr_is_iso_date( $d ) && $d >= '2000-01-01' && $d <= '2100-12-31';
+    };
+    foreach ( array( 'firstSchoolDay', 'firstTeachingDay', 'lastSchoolDay' ) as $key ) {
+        if ( array_key_exists( $key, $sy ) && ! $is_date( $sy[ $key ] ) ) {
+            $errors[] = 'schoolyear_' . $key . '_invalid';
+        }
+    }
+    if ( ! $errors && isset( $sy['firstSchoolDay'], $sy['lastSchoolDay'] ) ) {
+        $days = (int) ( new DateTime( $sy['firstSchoolDay'] ) )->diff( new DateTime( $sy['lastSchoolDay'] ) )->format( '%r%a' );
+        if ( $days <= 0 || $days > 550 ) {
+            $errors[] = 'schoolyear_range_invalid';
+        }
+    }
+    foreach ( array( 'holidays', 'quarterBoundaries' ) as $key ) {
+        if ( ! array_key_exists( $key, $sy ) ) {
+            continue;
+        }
+        if ( ! is_array( $sy[ $key ] ) ) {
+            $errors[] = 'schoolyear_' . $key . '_invalid';
+            continue;
+        }
+        foreach ( $sy[ $key ] as $i => $entry ) {
+            $ok = 'holidays' === $key
+                ? is_array( $entry ) && $is_date( $entry['start'] ?? null ) && $is_date( $entry['end'] ?? null ) && $entry['start'] <= $entry['end']
+                    && ( ! isset( $entry['label'] ) || is_string( $entry['label'] ) ) && ( ! isset( $entry['id'] ) || is_string( $entry['id'] ) )
+                : $is_date( $entry );
+            if ( ! $ok ) {
+                $errors[] = 'schoolyear_' . $key . '_invalid_' . $i;
+            }
+        }
+    }
+    return $errors;
+}
+
+/** Readable summary for the 400 answer; the codes stay in "details". */
+function gsh_tp_curriculr_envelope_message( $errors ) {
+    foreach ( $errors as $code ) {
+        if ( 0 === strpos( $code, 'schoolyear_' ) ) {
+            return 'Die Schuljahresdaten sind ungültig. Bitte prüfen Sie Beginn, Ende, Ferien und Quartalsgrenzen.';
+        }
+    }
+    return 'Der Plan enthält ungültige Angaben und wurde nicht gespeichert.';
 }
 
 /** Accept schema-v6 annotations and the legacy schoolweek format stored by v5 docs. */
@@ -542,14 +609,14 @@ function gsh_tp_curriculr_event_times( $e ) {
  * die Schulleitung sie zusätzlich als Anmerkung pflegen muss. Events, die
  * werktags beginnen, sind in der Tabelle bereits sichtbar und werden übersprungen.
  */
-function gsh_tp_curriculr_weekend_notes( $doc ) {
+function gsh_tp_curriculr_weekend_notes( $doc, $group = '' ) {
     if ( ! is_array( $doc ) || empty( $doc['events'] ) || ! is_array( $doc['events'] ) ) {
         return array();
     }
     $items = array();
     foreach ( $doc['events'] as $e ) {
         $span = gsh_tp_curriculr_event_span( $e );
-        if ( null === $span || (int) ( new DateTime( $span['start'] ) )->format( 'N' ) < 6 ) {
+        if ( null === $span || ! gsh_tp_curriculr_event_in_group( $e, $group ) || (int) ( new DateTime( $span['start'] ) )->format( 'N' ) < 6 ) {
             continue;
         }
         list( $st, $et ) = gsh_tp_curriculr_event_times( $e );
@@ -578,10 +645,13 @@ function gsh_tp_curriculr_weekend_notes( $doc ) {
     return $map;
 }
 
-/** Anmerkungen-Spalte der WP-Anzeige: Planner-Anmerkungen + Wochenend-Termine. */
-function gsh_tp_curriculr_display_notes( $doc ) {
-    $map = gsh_tp_curriculr_annotation_map( $doc );
-    foreach ( gsh_tp_curriculr_weekend_notes( $doc ) as $monday => $texts ) {
+/**
+ * Anmerkungen-Spalte der WP-Anzeige: Planner-Anmerkungen + Wochenend-Termine.
+ * Annotations carry no group, so a group view leaves them out.
+ */
+function gsh_tp_curriculr_display_notes( $doc, $group = '' ) {
+    $map = '' === gsh_tp_curriculr_norm_group( $group ) ? gsh_tp_curriculr_annotation_map( $doc ) : array();
+    foreach ( gsh_tp_curriculr_weekend_notes( $doc, $group ) as $monday => $texts ) {
         $map[ $monday ] = array_merge( $map[ $monday ] ?? array(), $texts );
     }
     return $map;
@@ -1035,7 +1105,12 @@ function gsh_tp_curriculr_repo_put( $sj, $doc, $base_version, $stage = 'entwurf'
         // zwischen dem SELECT oben und diesem UPDATE (CODE-MED-002). Betrifft der
         // Write 0 Zeilen, hat ein paralleler Request denselben baseVersion bereits
         // committet -> frisches repo_get, Conflict wie im Schnellpfad.
-        $affected = $wpdb->update( $table, $data, array( 'schoolyear' => $sj, 'version' => $current ) );
+        // Leave an existing feed key out: it may have been renewed since the SELECT.
+        $changes = $data;
+        if ( ! empty( $existing['feed_token'] ) ) {
+            unset( $changes['feed_token'] );
+        }
+        $affected = $wpdb->update( $table, $changes, array( 'schoolyear' => $sj, 'version' => $current ) );
         if ( false === $affected ) {
             // wpdb::update() gibt nur bei DB-Fehlern false zurueck (0 = kein Treffer = Konflikt).
             error_log( 'curriculr: DB update failed: ' . $wpdb->last_error );
@@ -1045,6 +1120,8 @@ function gsh_tp_curriculr_repo_put( $sj, $doc, $base_version, $stage = 'entwurf'
             $fresh = gsh_tp_curriculr_repo_get( $sj );
             return gsh_tp_curriculr_repo_put_conflict( $sj, $fresh ? (int) $fresh['version'] : $current, $fresh );
         }
+        $fresh = gsh_tp_curriculr_repo_get( $sj );
+        $token = ! empty( $fresh['feed_token'] ) ? $fresh['feed_token'] : $token;
     } else {
         // Insert-Kollision (Duplicate-PK auf schoolyear durch Race) -> false statt
         // PHP-Warning; wpdb::insert() gibt bei Fehler false zurück.
@@ -1128,7 +1205,9 @@ function gsh_tp_curriculr_feed_url( $sj, $token ) {
 }
 
 function gsh_tp_curriculr_feed_url_group( $sj, $token, $group ) {
-    return rest_url( 'curriculr/v1/feed/' . rawurlencode( $sj ) . '/' . $token . '/' . str_replace( '.', '%2E', rawurlencode( $group ) ) . '.ics' );
+    // $token is the full key; the link only carries the key derived for this group.
+    $key = curriculr_tp_group_feed_key( $token, $group );
+    return rest_url( 'curriculr/v1/feed/' . rawurlencode( $sj ) . '/' . $key . '/' . str_replace( '.', '%2E', rawurlencode( $group ) ) . '.ics' );
 }
 
 function gsh_tp_curriculr_perm( $req ) {
@@ -1221,7 +1300,7 @@ function gsh_tp_curriculr_register_rest() {
     );
     register_rest_route(
         'curriculr/v1',
-        '/feed/(?P<sj>[a-z0-9_\-]+)/(?P<token>[A-Za-z0-9]+)/(?P<group>[^/]+)\.ics',
+        '/feed/(?P<sj>[a-z0-9_\-]+)/(?P<token>[A-Za-z0-9]+)/(?P<group>.+)\.ics' /* names may contain a decoded slash */,
         array(
             'methods'             => 'GET',
             'callback'            => 'gsh_tp_curriculr_rest_feed_group',
@@ -1288,7 +1367,10 @@ function gsh_tp_curriculr_rest_put( $req ) {
     $body = $req->get_json_params();
     $v    = gsh_tp_curriculr_validate_envelope( $body );
     if ( ! $v['valid'] ) {
-        return new WP_REST_Response( array( 'error' => 'invalid', 'details' => $v['errors'] ), 400 );
+        return new WP_REST_Response(
+            array( 'error' => 'invalid', 'details' => $v['errors'], 'message' => gsh_tp_curriculr_envelope_message( $v['errors'] ) ),
+            400
+        );
     }
 
     $stage = gsh_tp_curriculr_normalize_stage( isset( $body['stage'] ) ? $body['stage'] : 'entwurf' );
@@ -1307,6 +1389,7 @@ function gsh_tp_curriculr_rest_put( $req ) {
                 'doc'           => isset( $res['current']['json'] ) ? json_decode( $res['current']['json'], true ) : null,
                 'authorName'    => (string) ( $res['authorName'] ?? '' ),
                 'savedAt'       => (string) ( $res['savedAt']    ?? '' ),
+                'stage'         => gsh_tp_curriculr_normalize_stage( $res['current']['stage'] ?? 'entwurf' ),
             ),
             409
         );
@@ -1331,7 +1414,7 @@ function gsh_tp_curriculr_rest_put( $req ) {
 
 function gsh_tp_curriculr_rest_feed( $req ) {
     $row = gsh_tp_curriculr_repo_get( $req['sj'] );
-    if ( ! $row || ! hash_equals( (string) $row['feed_token'], (string) $req['token'] ) ) {
+    if ( ! $row || ! curriculr_tp_feed_key_matches( (string) $row['feed_token'], (string) $req['token'] ) ) {
         if ( ! curriculr_tp_rate_limit( 'feed', CURRICULR_TP_FEED_ERROR_LIMIT, CURRICULR_TP_RATE_WINDOW ) ) {
             return new WP_REST_Response( array( 'error' => 'rate_limited' ), 429 );
         }
@@ -1357,15 +1440,12 @@ function gsh_tp_curriculr_feed_group_name( $raw ) {
 
 function gsh_tp_curriculr_rest_feed_group( $req ) {
     $row = gsh_tp_curriculr_repo_get( $req['sj'] );
-    if ( ! $row || ! hash_equals( (string) $row['feed_token'], (string) $req['token'] ) ) {
+    // '' also covers a blank group name, which would otherwise mean "no restriction".
+    $group = $row ? curriculr_tp_match_group_feed( (string) $row['feed_token'], $req['group'], (string) $req['token'] ) : '';
+    if ( '' === $group ) {
         if ( ! curriculr_tp_rate_limit( 'feed', CURRICULR_TP_FEED_ERROR_LIMIT, CURRICULR_TP_RATE_WINDOW ) ) {
             return new WP_REST_Response( array( 'error' => 'rate_limited' ), 429 );
         }
-        return new WP_REST_Response( array( 'error' => 'not_found' ), 404 );
-    }
-    $group = gsh_tp_curriculr_feed_group_name( $req['group'] );
-    if ( '' === $group ) {
-        // A blank group would mean "no restriction" and leak the full feed.
         return new WP_REST_Response( array( 'error' => 'not_found' ), 404 );
     }
     $doc   = json_decode( $row['json'], true );
@@ -1458,7 +1538,7 @@ function gsh_tp_curriculr_provision_schoolyear( $sj, $label, $groups ) {
     // Limit: max 7 Gruppen (= 8 Kalender inkl. Haupt)
     if ( count( $requested ) > 7 ) {
         return new WP_REST_Response(
-            array( 'code' => 'limit_exceeded', 'message' => 'Max 7 group calendars per schoolyear (8 total)' ),
+            array( 'code' => 'limit_exceeded', 'message' => sprintf( 'Je Schuljahr sind höchstens sieben Gruppenkalender möglich. Ausgewählt sind %d. Bitte wählen Sie weniger Gruppen aus.', count( $requested ) ) ),
             400
         );
     }
@@ -1500,7 +1580,8 @@ function gsh_tp_curriculr_provision_schoolyear( $sj, $label, $groups ) {
             'group'    => null,
             'label'    => sanitize_text_field( $label ) . ' · Alle Termine',
             'ical_url' => '',
-            'is_draft' => false,
+            // Not public before release; in an already active year the main calendar is wanted.
+            'is_draft' => empty( $sy['is_active'] ),
             'managed'  => true,
             'orphaned' => false,
             'source'   => 'planner',
@@ -1523,7 +1604,7 @@ function gsh_tp_curriculr_provision_schoolyear( $sj, $label, $groups ) {
                 'group'    => $group,
                 'label'    => $group,
                 'ical_url' => '',
-                'is_draft' => false,
+                'is_draft' => true, // not public before release
                 'managed'  => true,
                 'orphaned' => false,
                 'source'   => 'planner',
@@ -1541,6 +1622,7 @@ function gsh_tp_curriculr_provision_schoolyear( $sj, $label, $groups ) {
         }
     }
     unset( $cal );
+    $sy = curriculr_tp_store_calendar_ids( $sy );
 
     gsh_tp_save_schoolyears( $schoolyears );
 
@@ -1574,7 +1656,10 @@ function gsh_tp_curriculr_rest_revisions_list( $req ) {
     if ( $rows === null ) {
         return new WP_REST_Response( array( 'error' => 'db_error' ), 500 );
     }
-    return new WP_REST_Response( $rows ? array_values( $rows ) : array(), 200 );
+    foreach ( $rows as $i => $row ) {
+        $rows[ $i ]['version'] = (int) $row['version'];
+    }
+    return new WP_REST_Response( array_values( $rows ), 200 );
 }
 
 function gsh_tp_curriculr_rest_doc_list( $req = null ) {
@@ -1784,6 +1869,10 @@ function gsh_tp_curriculr_after_put( $sj, $token ) {
         }
     }
 
+    if ( function_exists( 'gsh_tp_migrate_calendar_source' ) ) {
+        gsh_tp_migrate_calendar_source(); // IServ calendars must be marked before addresses are set
+    }
+
     // Check schoolyears first (new nested model)
     $schoolyears = gsh_tp_get_schoolyears();
     $sy_idx      = null;
@@ -1829,6 +1918,10 @@ function gsh_tp_curriculr_after_put( $sj, $token ) {
             }
             $groups = array_slice( array_values( array_unique( $groups ) ), 0, 7 );
         }
+        // Take over profiles from before 4.24.0 first, otherwise the new year would hide them.
+        if ( function_exists( 'gsh_tp_migrate_profiles_to_schoolyears' ) ) {
+            gsh_tp_migrate_profiles_to_schoolyears();
+        }
         gsh_tp_curriculr_provision_schoolyear( $sj, $label, $groups );
 
         $schoolyears = gsh_tp_get_schoolyears();
@@ -1855,6 +1948,7 @@ function gsh_tp_curriculr_after_put( $sj, $token ) {
 function gsh_tp_curriculr_after_put_nested( &$schoolyears, $sy_idx, $sj, $token ) {
     $sy  = &$schoolyears[ $sy_idx ];
     $row = gsh_tp_curriculr_repo_get( $sj );
+    $token = ! empty( $row['feed_token'] ) ? $row['feed_token'] : $token;
     $doc = $row ? json_decode( $row['json'], true ) : null;
 
     $grenzen  = is_array( $doc ) ? gsh_tp_curriculr_quartal_grenzen_from_doc( $doc ) : '';
@@ -1866,7 +1960,8 @@ function gsh_tp_curriculr_after_put_nested( &$schoolyears, $sy_idx, $sj, $token 
     if ( '' !== $grenzen )  { $sy['shared']['quartal_grenzen'] = $grenzen; }
     if ( '' !== $sj_start ) { $sy['shared']['schuljahr_start'] = $sj_start; }
 
-    foreach ( $sy['calendars'] as &$cal ) {
+    $cal_ids = curriculr_tp_calendar_ids( $sy );
+    foreach ( $sy['calendars'] as $cal_idx => &$cal ) {
         if ( ! empty( $cal['orphaned'] ) ) {
             continue;
         }
@@ -1875,8 +1970,8 @@ function gsh_tp_curriculr_after_put_nested( &$schoolyears, $sy_idx, $sj, $token 
         if ( gsh_tp_cal_is_extern( $cal ) ) {
             continue;
         }
-        $group    = $cal['group'];
-        $cal_id   = gsh_tp_calendar_id( $sj, $group );
+        $group    = curriculr_tp_calendar_feed_group( $cal );
+        $cal_id   = $cal_ids[ $cal_idx ];
         $feed_url = ( null === $group )
             ? gsh_tp_curriculr_feed_url( $sj, $token )
             : gsh_tp_curriculr_feed_url_group( $sj, $token, $group );
@@ -1892,6 +1987,9 @@ function gsh_tp_curriculr_after_put_nested( &$schoolyears, $sy_idx, $sj, $token 
     unset( $cal );
 
     gsh_tp_save_schoolyears( $schoolyears );
+
+    // Links of any year may have been renewed while this ran: never leave an old address behind.
+    curriculr_tp_update_all_feed_addresses();
 }
 
 /**
@@ -1908,6 +2006,7 @@ function gsh_tp_curriculr_after_put_legacy( $sj, $token ) {
 
     $row = gsh_tp_curriculr_repo_get( $sj );
     $doc = $row ? json_decode( $row['json'], true ) : null;
+    $token = ! empty( $row['feed_token'] ) ? $row['feed_token'] : $token;
 
     $grenzen  = is_array( $doc ) ? gsh_tp_curriculr_quartal_grenzen_from_doc( $doc ) : '';
     $sj_start = '';
@@ -1997,18 +2096,19 @@ function gsh_tp_curriculr_backup_cron() {
         $wp_filesystem->put_contents( $index_html, '', FS_CHMOD_FILE );
     }
 
+    curriculr_tp_rename_old_backups( $backup_dir );
     $stamp = gmdate( 'Y-m-d' );
     foreach ( $rows as $row ) {
         $sj  = sanitize_key( $row['schoolyear'] );
         $doc = json_decode( $row['json'], true );
         $wp_filesystem->put_contents(
-            "$backup_dir/{$sj}-{$stamp}.json",
+            $backup_dir . '/' . curriculr_tp_backup_basename( $sj, $stamp ) . '.json',
             $row['json'],
             FS_CHMOD_FILE
         );
         if ( is_array( $doc ) ) {
             $wp_filesystem->put_contents(
-                "$backup_dir/{$sj}-{$stamp}.ics",
+                $backup_dir . '/' . curriculr_tp_backup_basename( $sj, $stamp ) . '.ics',
                 gsh_tp_curriculr_build_ics( $doc ),
                 FS_CHMOD_FILE
             );
@@ -2154,6 +2254,7 @@ function gsh_tp_curriculr_handle_import() {
         exit;
     }
     gsh_tp_curriculr_apply_settings( $data['settings'] );
+    curriculr_tp_update_all_feed_addresses(); // a backup may contain links from before a renewal
     wp_safe_redirect( add_query_arg( 'imported', '1', $page_url ) );
     exit;
 }

@@ -45,7 +45,7 @@ This file provides guidance to Codex (Codex.ai/code) when working with code in t
 
 ## Projektstruktur
 
-- `plugin/gsh-terminplan.php` – Hauptdatei (Admin-UI, Shortcode, iCal, Inline-JS und -CSS); lädt `curriculr-auth.php`, `curriculr-guard.php`, `curriculr-data-layer.php` und `curriculr-year-calendar.php`
+- `plugin/gsh-terminplan.php` – Hauptdatei (Admin-UI, Shortcode, iCal, Inline-JS und -CSS); lädt `curriculr-auth.php`, `curriculr-guard.php`, `curriculr-data-layer.php` (darin `curriculr-feed-links.php`) und `curriculr-year-calendar.php`
 - `plugin/assets/css/gsh-terminplan.css` – Stylesheet für alles neue CSS (nie neues Inline-CSS in PHP)
 - `Backup/` – ältere Versionen (nicht anfassen)
 - `konverter/` – standalone HTML-Tool (unabhängig vom Plugin)

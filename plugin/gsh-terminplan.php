@@ -3,10 +3,17 @@
  * Plugin Name: Schul-Terminplan Dashboard
  * Plugin URI:  https://example.com
  * Description: Interaktive Quartalsuebersicht des Schuljahresterminplans aus dem IServ-Kalender (iCal-Feed).
- * Version:     4.47.1
+ * Version:     5.0.0
  * Author:      Open Source Community
  * License:     GPL v2 or later
  * Text Domain: gsh-terminplan
+ * v5.0.0
+ * - [SECURITY] Jede Gruppe hat einen eigenen Kalender-Link. Beim Update werden die Kalender-Links aller Schuljahre mit Gruppen erneuert. Bisherige Abos dieser Schuljahre müssen neu eingerichtet werden, auch in IServ.
+ * - [NEU] Kalender-Links lassen sich je Schuljahr erneuern: Einstellungen → Schul-Terminplan → Kalender-Links.
+ * - [NEU] Weitere Schuljahre lassen sich für den Umschalter auf der Website freigeben. Ohne Freigabe ist nur das aktive Schuljahr wählbar.
+ * - [UX] Neue Kalender beginnen als Entwurf. „Als aktives Schuljahr setzen“ macht den Kalender „Alle Termine“ sichtbar.
+ * - [FIX] Ansichten einer Gruppe zeigen nur Termine dieser Gruppe. Das gilt jetzt auch für Wochenend-Termine und Anmerkungen.
+ * - [FIX] Der Planer erhält verständliche Fehlermeldungen bei ungültigen Schuljahresdaten und bei mehr als sieben Gruppenkalendern.
  * v4.47.1
  * - [FIX] Raster: Sprünge zu Suchtreffern und Wochen landen nach einem Quartalswechsel nicht mehr teilweise unter der Kopfzeile
  * - [INFRA] Lizenztexte der Schrift Inter und der Lucide-Symbole liegen dem Plugin bei
@@ -732,7 +739,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit; // Direktzugriff auf die PHP-Datei blockieren (WordPress-Standard)
 }
 
-define( 'GSH_TP_VERSION',       '4.47.1' );
+define( 'GSH_TP_VERSION',       '5.0.0' );
 define( 'GSH_TP_CACHE_VERSION', 3 );       // Bei Datenstruktur-Änderungen erhöhen → alte Caches werden automatisch ignoriert
 define( 'GSH_TP_SLUG',     'gsh-terminplan' );
 define( 'GSH_TP_CACHE_KEY', 'gsh_tp_ical_data' );      // Option (nie ablaufend)
@@ -982,6 +989,17 @@ function gsh_tp_icon( $name, $size = '1em', $class = '' ) {
  */
 function gsh_tp_changelog() {
     return array(
+        array(
+            'version' => '5.0.0',
+            'entries' => array(
+                array( 'tag' => 'SECURITY', 'text' => 'Jede Gruppe hat einen eigenen Kalender-Link. Beim Update werden die Kalender-Links aller Schuljahre mit Gruppen erneuert. Bisherige Abos dieser Schuljahre müssen neu eingerichtet werden, auch in IServ.' ),
+                array( 'tag' => 'NEU', 'text' => 'Kalender-Links lassen sich je Schuljahr erneuern: Einstellungen → Schul-Terminplan → Kalender-Links.' ),
+                array( 'tag' => 'NEU', 'text' => 'Weitere Schuljahre lassen sich für den Umschalter auf der Website freigeben. Ohne Freigabe ist nur das aktive Schuljahr wählbar.' ),
+                array( 'tag' => 'UX', 'text' => 'Neue Kalender beginnen als Entwurf. „Als aktives Schuljahr setzen“ macht den Kalender „Alle Termine“ sichtbar.' ),
+                array( 'tag' => 'FIX', 'text' => 'Ansichten einer Gruppe zeigen nur Termine dieser Gruppe. Das gilt jetzt auch für Wochenend-Termine und Anmerkungen.' ),
+                array( 'tag' => 'FIX', 'text' => 'Der Planer erhält verständliche Fehlermeldungen bei ungültigen Schuljahresdaten und bei mehr als sieben Gruppenkalendern.' ),
+            ),
+        ),
         array(
             'version' => '4.47.1',
             'entries' => array(
@@ -1869,8 +1887,9 @@ function gsh_tp_get_profiles() {
         // Nested source-of-truth: project to flat profile shape.
         $profiles = array();
         foreach ( $schoolyears as $sy ) {
-            foreach ( ( $sy['calendars'] ?? array() ) as $cal ) {
-                $id = gsh_tp_calendar_id( $sy['key'], $cal['group'] );
+            $cal_ids = curriculr_tp_calendar_ids( $sy );
+            foreach ( ( $sy['calendars'] ?? array() ) as $cal_idx => $cal ) {
+                $id = $cal_ids[ $cal_idx ];
                 $profiles[] = array(
                     'id'              => $id,
                     'label'           => $cal['label'],
@@ -1887,6 +1906,8 @@ function gsh_tp_get_profiles() {
                     'managed'         => ! empty( $cal['managed'] ),
                     'orphaned'        => ! empty( $cal['orphaned'] ),
                     'source'          => gsh_tp_cal_is_extern( $cal ) ? 'extern' : 'planner',
+                    'feed_group'      => curriculr_tp_calendar_feed_group( $cal ),
+                    'in_switcher'     => ( ! empty( $sy['in_switcher'] ) && null === $cal['group'] ),
                 );
             }
         }
@@ -2045,7 +2066,7 @@ function gsh_tp_sanitize_calendar( $cal ) {
         'managed'  => ! empty( $cal['managed'] ),
         'orphaned' => ! empty( $cal['orphaned'] ),
         'source'   => gsh_tp_cal_is_extern( $cal ) ? 'extern' : 'planner',
-    );
+    ) + ( empty( $cal['cal_id'] ) ? array() : array( 'cal_id' => sanitize_key( $cal['cal_id'] ) ) );
 }
 
 /**
@@ -2086,6 +2107,7 @@ function gsh_tp_sanitize_schoolyear( $sy ) {
         'key'       => $key,
         'label'     => sanitize_text_field( $sy['label'] ?? $key ),
         'is_active' => ! empty( $sy['is_active'] ),
+        'in_switcher' => ! empty( $sy['in_switcher'] ),
         'created'   => sanitize_text_field( $sy['created'] ?? current_time( 'Y-m-d' ) ),
         'shared'    => array(
             'quartal_grenzen' => sanitize_textarea_field( $shared['quartal_grenzen'] ?? '' ),
@@ -4006,7 +4028,7 @@ function gsh_tp_handle_save_extern_feed() {
             'group'    => null,
             'label'    => $schoolyears[ $sy_idx ]['label'] . ' &middot; Alle Termine',
             'ical_url' => $check['url'],
-            'is_draft' => false,
+            'is_draft' => empty( $schoolyears[ $sy_idx ]['is_active'] ), // not public before release
             'managed'  => false,
             'orphaned' => false,
             'source'   => 'extern',
@@ -4042,10 +4064,20 @@ function gsh_tp_handle_activate_schoolyear() {
         echo '<div class="notice notice-error"><p>Sicherheitsprüfung fehlgeschlagen.</p></div>'; return;
     }
     $schoolyears = gsh_tp_get_schoolyears();
-    foreach ( $schoolyears as &$sy ) { $sy['is_active'] = ( $sy['key'] === $act_key ); }
-    unset( $sy );
+    if ( ! in_array( $act_key, array_column( $schoolyears, 'key' ), true ) ) {
+        echo '<div class="notice notice-error"><p>Schuljahr nicht gefunden.</p></div>'; return;
+    }
+    foreach ( $schoolyears as $i => $sy ) {
+        $schoolyears[ $i ]['is_active'] = ( $sy['key'] === $act_key );
+        if ( $sy['key'] !== $act_key ) { continue; }
+        // Activating releases the main calendar; group calendars keep their own status.
+        foreach ( $sy['calendars'] as $j => $cal ) {
+            if ( null === $cal['group'] ) { $schoolyears[ $i ]['calendars'][ $j ]['is_draft'] = false; }
+        }
+    }
     gsh_tp_save_schoolyears( $schoolyears );
-    echo '<div class="notice notice-success"><p>Schuljahr als aktiv gesetzt.</p></div>';
+    gsh_tp_clear_page_cache();
+    echo '<div class="notice notice-success"><p>Schuljahr als aktiv gesetzt. Der Kalender „Alle Termine“ ist jetzt auf der Website sichtbar.</p></div>';
 }
 
 /**
@@ -4065,6 +4097,11 @@ function gsh_tp_handle_delete_calendar() {
     $schoolyears = gsh_tp_get_schoolyears();
     foreach ( $schoolyears as &$sy ) {
         if ( $sy['key'] !== $sy_key ) { continue; }
+        // Fix the IDs of the remaining calendars and remove the cache of the deleted one.
+        $sy = curriculr_tp_store_calendar_ids( $sy );
+        foreach ( $sy['calendars'] as $c ) {
+            if ( $c['group'] === $group ) { curriculr_tp_drop_calendar_cache( $c['cal_id'] ); }
+        }
         $sy['calendars'] = array_values( array_filter( $sy['calendars'], function ( $c ) use ( $group ) { return $c['group'] !== $group; } ) );
         break;
     }
@@ -4143,8 +4180,7 @@ function gsh_tp_handle_delete_schoolyear() {
     }
 
     // ICS-Cache und Transients für alle Kalender dieses Schuljahres entfernen.
-    foreach ( $target['calendars'] as $cal ) {
-        $cal_id  = gsh_tp_calendar_id( $sy_key, $cal['group'] );
+    foreach ( curriculr_tp_calendar_ids( $target ) as $cal_id ) {
         $pid_key = sanitize_key( $cal_id );
         delete_option( gsh_tp_ck( 'gsh_tp_ical_', $pid_key ) );
         delete_transient( gsh_tp_ck( 'gsh_tp_fresh_', $pid_key ) );
@@ -4504,6 +4540,8 @@ function gsh_tp_settings_page() {
     if ( isset( $_POST['gsh_tp_toggle_draft'] ) )        { gsh_tp_handle_toggle_draft(); }
     if ( isset( $_POST['gsh_tp_del_sy'] ) )              { gsh_tp_handle_delete_schoolyear(); }
     if ( isset( $_POST['gsh_tp_doc_import'] ) )          { gsh_tp_curriculr_handle_doc_import(); }
+    if ( isset( $_POST['curriculr_tp_renew_links'] ) )     { curriculr_tp_handle_renew_links(); }
+    if ( isset( $_POST['curriculr_tp_set_switcher'] ) )    { curriculr_tp_handle_set_switcher(); }
 
     // ── Tabs (fest, funktional) ──
     $tabs = array(
@@ -5664,6 +5702,8 @@ function gsh_tp_render_profile_tab_v2() {
             </details>
         </div>
 
+        <?php curriculr_tp_render_switcher_setting( $sy ); ?>
+
         <?php
         // Status badge — shows Veröffentlichungs-Stufe from wp_curriculr_docs.
         $doc_status   = gsh_tp_get_doc_status( $sy_key );
@@ -5855,8 +5895,10 @@ function gsh_tp_render_profile_tab_v2() {
                 </tr>
             </thead>
             <tbody>
-            <?php foreach ( $sy['calendars'] as $cal ) :
+            <?php $cal_ids = curriculr_tp_calendar_ids( $sy );
+            foreach ( $sy['calendars'] as $cal_idx => $cal ) :
                 $cal_id  = gsh_tp_calendar_id( $sy_key, $cal['group'] );
+                $show_id = $cal_ids[ $cal_idx ];
                 $is_main = null === $cal['group'];
                 $row_bg  = ! empty( $cal['orphaned'] ) ? 'var(--cl-warning-bg)' : 'var(--cl-surface)';
             ?>
@@ -5877,7 +5919,7 @@ function gsh_tp_render_profile_tab_v2() {
                                 <span style="font-size:12px;background:var(--cl-warning-bg);color:var(--cl-warning);padding:1px 6px;border-radius:10px;margin-left:4px">verwaist</span>
                             <?php endif; ?>
                         <?php endif; ?>
-                        <br><span style="font-size:12px;color:var(--cl-ink-500)">ID: <code><?php echo esc_html( $cal_id ); ?></code></span>
+                        <br><span style="font-size:12px;color:var(--cl-ink-500)">ID: <code><?php echo esc_html( $show_id ); ?></code></span>
                     </td>
                     <td>
                         <?php $cal_extern = gsh_tp_cal_is_extern( $cal ); ?>
@@ -5955,6 +5997,7 @@ function gsh_tp_render_profile_tab_v2() {
     </div>
     <?php endforeach; ?>
     <?php
+    curriculr_tp_render_feed_links();
 }
 
 /**
@@ -6518,8 +6561,9 @@ function gsh_tp_fetch_ical( $profile_id = '' ) {
 
     // 1. Sofort die gespeicherten Daten liefern (läuft nie ab)
     $data = get_option( $cache_key, '' );
-    // Fallback auf globalen Cache-Key (Migration)
-    if ( '' === $data && $cache_key !== GSH_TP_CACHE_KEY ) {
+    // Fallback auf globalen Cache-Key (Migration) — nur für den Gesamtkalender
+    $fb_profile = '' === $data ? gsh_tp_get_profile( $profile_id ) : null;
+    if ( '' === $data && null === ( $fb_profile['group'] ?? null ) && $cache_key !== GSH_TP_CACHE_KEY ) {
         $data = get_option( GSH_TP_CACHE_KEY, '' );
     }
 
@@ -7238,8 +7282,12 @@ function gsh_tp_shortcode( $atts ) {
 
     // ── Profil bestimmen ──
     // URL-Parameter ?sj= überschreibt Shortcode-Attribut (Frontend-Umschalter)
+    // … aber nur auf das aktive oder ein ausdrücklich freigegebenes Schuljahr.
     $sj_param   = sanitize_key( $_GET['sj'] ?? '' );
-    $profile_id = $sj_param ?: sanitize_key( $atts['schuljahr'] );
+    $page_id    = sanitize_key( $atts['schuljahr'] ) ?: curriculr_tp_default_profile_id();
+    $profile_id = $sj_param ?: $page_id;
+    $sj_blocked = '' !== $sj_param && $sj_param !== $page_id && ! current_user_can( 'manage_options' )
+        && ! curriculr_tp_is_listed( gsh_tp_get_profile( $sj_param ) );
 
     if ( 'entwurf' === $atts['schuljahr'] ) {
         // Entwurf-Modus: nur für Admins oder validierten Draft-Kiosk-Zugang sichtbar
@@ -7247,24 +7295,15 @@ function gsh_tp_shortcode( $atts ) {
             return '<div class="gtp-msg gtp-msg--info">'
                  . gsh_tp_icon( 'lock' ) . ' Dieser Terminplan ist noch nicht freigegeben.</div>';
         }
-        $profile_id = '';
-        foreach ( gsh_tp_get_profiles() as $p ) {
-            if ( ! empty( $p['is_draft'] ) ) {
-                $profile_id = $p['id'];
-                break;
-            }
-        }
+        $sj_blocked = false;
+        $profile_id = curriculr_tp_draft_profile_id();
         if ( ! $profile_id ) {
             return '<div class="gtp-msg gtp-msg--info">'
                  . 'Kein Entwurf-Profil vorhanden.</div>';
         }
     }
 
-    if ( ! $profile_id ) {
-        $profile_id = gsh_tp_active_profile_id();
-    }
-
-    $profile = gsh_tp_get_profile( $profile_id );
+    $profile = $sj_blocked ? null : gsh_tp_get_profile( $profile_id );
     if ( ! $profile ) {
         return '<div class="gtp-msg gtp-msg--error">'
              . 'Kein Schuljahr-Profil gefunden. Bitte die Plugin-Einstellungen pr&uuml;fen.</div>';
@@ -7313,7 +7352,7 @@ function gsh_tp_shortcode( $atts ) {
     $annotation_map = array();
     $ann_src        = gsh_tp_profile_curriculr_doc( $profile_id, $profile );
     if ( $ann_src ) {
-        $annotation_map = gsh_tp_curriculr_display_notes( $ann_src['doc'] );
+        $annotation_map = gsh_tp_curriculr_display_notes( $ann_src['doc'], (string) ( $profile['feed_group'] ?? '' ) );
     }
 
     $aq      = ( $atts['quartal'] === 'auto' || $atts['quartal'] === 'alle' )
@@ -7382,10 +7421,8 @@ function gsh_tp_shortcode( $atts ) {
             . gsh_tp_icon( 'lock' ) . ' ENTWURF &ndash; Dieser Terminplan ist noch nicht beschlossen.</div>';
     }
 
-    // Frontend-Umschalter: erscheint wenn mehrere aktive (nicht-Entwurf) Profile vorhanden
-    $visible_profiles = array_filter( gsh_tp_get_profiles(), function ( $p ) {
-        return ! empty( $p['is_active'] ) && empty( $p['is_draft'] );
-    } );
+    // Frontend-Umschalter: aktives Schuljahr plus ausdrücklich freigegebene
+    $visible_profiles = array_filter( gsh_tp_get_profiles(), 'curriculr_tp_is_listed' );
     if ( count( $visible_profiles ) > 1 ) {
         $o .= '<div class="gtp-sj-switch">';
         foreach ( $visible_profiles as $vp ) {
@@ -7911,7 +7948,7 @@ function gsh_tp_upcoming_shortcode( $atts ) {
         array( 'in_footer' => true, 'strategy' => 'defer' )
     );
 
-    $group    = sanitize_text_field( $atts['gruppe'] );
+    $group    = curriculr_tp_view_group( $atts['gruppe'], $src['group'] );
     $now      = current_datetime();
     $today    = $now->format( 'Y-m-d' );
     $tomorrow = $now->modify( '+1 day' )->format( 'Y-m-d' );
@@ -8144,7 +8181,7 @@ function gsh_tp_public_curriculr_source( $schuljahr, $label ) {
     $fail       = static function ( $msg ) use ( $is_admin, $label ) {
         return array( 'src' => null, 'html' => $is_admin ? '<div class="gtp-msg gtp-msg--info">' . esc_html( $label . ': ' . $msg ) . '</div>' : '' );
     };
-    $profile_id = sanitize_key( $schuljahr ) ?: gsh_tp_active_profile_id();
+    $profile_id = sanitize_key( $schuljahr ) ?: curriculr_tp_default_profile_id();
     $profile    = $profile_id ? gsh_tp_get_profile( $profile_id ) : null;
     if ( ! $profile ) {
         return $fail( 'Kein Schuljahr-Profil gefunden.' );
@@ -8156,6 +8193,8 @@ function gsh_tp_public_curriculr_source( $schuljahr, $label ) {
     if ( ! $src ) {
         return $fail( 'Für dieses Schuljahr liegt noch kein Curricu:lr-Plan vor.' );
     }
+    // A group calendar named in the shortcode limits the view to that group.
+    $src['group'] = (string) ( $profile['feed_group'] ?? '' );
     return array( 'src' => $src, 'html' => '' );
 }
 
@@ -8222,7 +8261,7 @@ function gsh_tp_month_shortcode( $atts ) {
         array( 'in_footer' => true, 'strategy' => 'defer' )
     );
 
-    $group     = sanitize_text_field( $atts['gruppe'] );
+    $group     = curriculr_tp_view_group( $atts['gruppe'], $src['group'] );
     $today     = current_datetime()->format( 'Y-m-d' );
     $requested = isset( $_GET['gtp_monat'] ) ? sanitize_text_field( wp_unslash( $_GET['gtp_monat'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification -- read-only navigation
     $data      = gsh_tp_curriculr_month( $src['doc'], $requested, $today, $group );
