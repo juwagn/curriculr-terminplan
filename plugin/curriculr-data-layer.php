@@ -20,6 +20,7 @@ if ( ! defined( 'ABSPATH' ) && ! defined( 'GSH_TP_CURRICULR_TEST' ) ) {
 /* ---------- Pure: ICS-Erzeugung (spiegelt ics-export.ts buildIcs) ---------- */
 
 require_once __DIR__ . '/curriculr-feed-links.php';
+require_once __DIR__ . '/curriculr-publishing.php';
 
 function gsh_tp_curriculr_ics_escape( $s ) {
     $s = str_replace( '\\', '\\\\', (string) $s );
@@ -1019,6 +1020,9 @@ function gsh_tp_curriculr_install() {
         updated_at datetime NOT NULL DEFAULT '1970-01-01 00:00:00',
         updated_by bigint unsigned NOT NULL DEFAULT 0,
         feed_token varchar(64) NOT NULL DEFAULT '',
+        public_json longtext NULL,
+        public_version int unsigned NOT NULL DEFAULT 0,
+        public_at datetime NULL,
         PRIMARY KEY  (schoolyear)
     ) $charset;";
 
@@ -1038,7 +1042,12 @@ function gsh_tp_curriculr_install() {
     require_once ABSPATH . 'wp-admin/includes/upgrade.php';
     dbDelta( $docs_sql );
     dbDelta( $rev_sql );
-    update_option( 'gsh_tp_curriculr_db_version', 4, false );
+    curriculr_tp_refresh_db_version(); // never copy drafts again after a finished step
+    if ( ! curriculr_tp_has_public_columns() && ! curriculr_tp_publish_existing_plans() ) {
+        return false;
+    }
+    update_option( 'gsh_tp_curriculr_db_version', CURRICULR_TP_DB_VERSION, true );
+    return true;
 }
 
 function gsh_tp_curriculr_repo_get( $sj ) {
@@ -1099,6 +1108,7 @@ function gsh_tp_curriculr_repo_put( $sj, $doc, $base_version, $stage = 'entwurf'
         'updated_by' => get_current_user_id(),
         'feed_token' => $token,
     );
+    $data += curriculr_tp_public_columns( $data ); // same write, so plan and published state never diverge
 
     if ( $existing ) {
         // Atomarer Update: version-Bedingung im WHERE schließt die Lost-Update-Race
@@ -1155,6 +1165,7 @@ function gsh_tp_curriculr_repo_put( $sj, $doc, $base_version, $stage = 'entwurf'
         'stage'      => $data['stage'],
         'feed_token' => $token,
         'updated_at' => $data['updated_at'],
+        'public_version' => curriculr_tp_public_version( array_merge( (array) $existing, $data ) ),
     );
 }
 
@@ -1357,6 +1368,7 @@ function gsh_tp_curriculr_rest_get( $req ) {
             'version'   => (int) $row['version'],
             'stage'     => isset( $row['stage'] ) ? $row['stage'] : 'entwurf',
             'updatedAt' => $row['updated_at'],
+            'publicVersion' => curriculr_tp_public_version( $row ),
             'feedUrl'   => gsh_tp_curriculr_feed_url( $req['sj'], $row['feed_token'] ),
         ),
         200
@@ -1395,7 +1407,7 @@ function gsh_tp_curriculr_rest_put( $req ) {
         );
     }
 
-    // Feed-Reuse-Refresh für alle Stages — auch Entwurf-Vorschau (token-geschützt) soll aktuelle Daten zeigen.
+    // Kalender und Adressen für alle Stufen anlegen; öffentliche Inhalte kommen nur aus dem veröffentlichten Stand.
     gsh_tp_curriculr_after_put( $req['sj'], $res['feed_token'] );
 
     return new WP_REST_Response(
@@ -1404,6 +1416,7 @@ function gsh_tp_curriculr_rest_put( $req ) {
             'version'   => $res['version'],
             'stage'     => $res['stage'],
             'updatedAt' => $res['updated_at'],
+            'publicVersion' => $res['public_version'],
             'feedUrl'   => gsh_tp_curriculr_feed_url( $req['sj'], $res['feed_token'] ),
         ),
         200
@@ -1420,13 +1433,15 @@ function gsh_tp_curriculr_rest_feed( $req ) {
         }
         return new WP_REST_Response( array( 'error' => 'not_found' ), 404 );
     }
-    $doc = json_decode( $row['json'], true );
+    // Nothing published: an empty calendar, because calendar apps keep old events on an error.
+    $doc = curriculr_tp_public_doc( $row ) ?? array();
+    $age = $doc ? 'max-age=300' : 'no-store';
     $ics = gsh_tp_curriculr_build_ics( $doc );
 
     if ( ! headers_sent() ) {
         header( 'Content-Type: text/calendar; charset=utf-8' );
         header( 'Content-Disposition: inline; filename="' . sanitize_key( $req['sj'] ) . '.ics"' );
-        header( 'Cache-Control: max-age=300' );
+        header( 'Cache-Control: ' . $age );
     }
     echo $ics; // phpcs:ignore -- rohe ICS-Ausgabe, bewusst kein wp_die.
     exit;
@@ -1448,13 +1463,14 @@ function gsh_tp_curriculr_rest_feed_group( $req ) {
         }
         return new WP_REST_Response( array( 'error' => 'not_found' ), 404 );
     }
-    $doc   = json_decode( $row['json'], true );
+    $doc   = curriculr_tp_public_doc( $row ) ?? array();
+    $age   = $doc ? 'max-age=300' : 'no-store';
     $ics   = gsh_tp_curriculr_build_ics( $doc, $group );
 
     if ( ! headers_sent() ) {
         header( 'Content-Type: text/calendar; charset=utf-8' );
         header( 'Content-Disposition: inline; filename="' . sanitize_file_name( $req['sj'] ) . '-' . sanitize_file_name( $group ) . '.ics"' );
-        header( 'Cache-Control: max-age=300' );
+        header( 'Cache-Control: ' . $age );
     }
     // phpcs:ignore -- raw ICS output, bewusst kein wp_die.
     echo $ics;
@@ -1857,7 +1873,7 @@ function gsh_tp_curriculr_after_put( $sj, $token ) {
     // Kategorien-Sync: Planner-Farben/-Labels gewinnen bei jedem Push.
     $row0 = gsh_tp_curriculr_repo_get( $sj );
     if ( $row0 ) {
-        $doc0 = json_decode( $row0['json'], true );
+        $doc0 = curriculr_tp_public_doc( $row0 ); // a draft must not change the categories of the website
         if ( is_array( $doc0 ) ) {
             try {
                 // Push darf nie an Sync-Nebenwirkungen scheitern: Doc ist bereits
@@ -1949,7 +1965,7 @@ function gsh_tp_curriculr_after_put_nested( &$schoolyears, $sy_idx, $sj, $token 
     $sy  = &$schoolyears[ $sy_idx ];
     $row = gsh_tp_curriculr_repo_get( $sj );
     $token = ! empty( $row['feed_token'] ) ? $row['feed_token'] : $token;
-    $doc = $row ? json_decode( $row['json'], true ) : null;
+    $doc = curriculr_tp_public_doc( $row );
 
     $grenzen  = is_array( $doc ) ? gsh_tp_curriculr_quartal_grenzen_from_doc( $doc ) : '';
     $sj_start = '';
@@ -2005,7 +2021,10 @@ function gsh_tp_curriculr_after_put_legacy( $sj, $token ) {
     }
 
     $row = gsh_tp_curriculr_repo_get( $sj );
-    $doc = $row ? json_decode( $row['json'], true ) : null;
+    $doc = curriculr_tp_public_doc( $row );
+    if ( null === $doc ) {
+        return; // nothing published: the profile keeps showing its current source
+    }
     $token = ! empty( $row['feed_token'] ) ? $row['feed_token'] : $token;
 
     $grenzen  = is_array( $doc ) ? gsh_tp_curriculr_quartal_grenzen_from_doc( $doc ) : '';
@@ -2065,7 +2084,7 @@ function gsh_tp_curriculr_backup_is_expired( $filename, $now ) {
 function gsh_tp_curriculr_backup_cron() {
     global $wpdb;
     $table = gsh_tp_curriculr_table();
-    $rows  = $wpdb->get_results( "SELECT schoolyear, json, feed_token FROM $table", ARRAY_A );
+    $rows  = $wpdb->get_results( "SELECT * FROM $table", ARRAY_A );
     if ( ! $rows ) {
         return;
     }
@@ -2106,6 +2125,15 @@ function gsh_tp_curriculr_backup_cron() {
             $row['json'],
             FS_CHMOD_FILE
         );
+        $public = curriculr_tp_public_doc( $row );
+        if ( is_array( $public ) && curriculr_tp_public_version( $row ) !== (int) ( $row['version'] ?? 0 ) ) {
+            // The published plan differs from the latest one: keep both.
+            $wp_filesystem->put_contents(
+                $backup_dir . '/' . curriculr_tp_backup_basename( $sj . '-oeffentlich', $stamp ) . '.json',
+                $row['public_json'],
+                FS_CHMOD_FILE
+            );
+        }
         if ( is_array( $doc ) ) {
             $wp_filesystem->put_contents(
                 $backup_dir . '/' . curriculr_tp_backup_basename( $sj, $stamp ) . '.ics',
@@ -2327,7 +2355,8 @@ function gsh_tp_curriculr_handle_doc_import() {
     }
     gsh_tp_curriculr_after_put( $sy_key, $res['feed_token'] );
 
-    echo '<div class="notice notice-success"><p>Planungsdokument für <strong>' . esc_html( $sy_key ) . '</strong> hochgeladen (Version ' . (int) $res['version'] . ').</p></div>';
+    echo '<div class="notice notice-success"><p>Planungsdokument für <strong>' . esc_html( $sy_key ) . '</strong> hochgeladen (Version ' . (int) $res['version'] . '). '
+        . ( 'oeffentlich' === $res['stage'] ? 'Website und Kalender-Abos zeigen jetzt diesen Stand.' : 'Website und Kalender-Abos bleiben unverändert. Zum Veröffentlichen wählen Sie die Stufe „Öffentlich“.' ) . '</p></div>';
 }
 
 /**
@@ -2371,15 +2400,7 @@ if ( function_exists( 'add_action' ) ) {
     // Tabelle bei Aktivierung anlegen ...
     register_activation_hook( dirname( __FILE__ ) . '/gsh-terminplan.php', 'gsh_tp_curriculr_install' );
 
-    // ... und defensiv, falls das Plugin per Update statt Reaktivierung kam.
-    add_action(
-        'admin_init',
-        function () {
-            if ( (int) get_option( 'gsh_tp_curriculr_db_version', 0 ) < 4 ) {
-                gsh_tp_curriculr_install();
-            }
-        }
-    );
+    // ... nach einem Update übernimmt das curriculr_tp_ensure_schema() auf init.
 
     add_action( 'gsh_tp_curriculr_daily_backup', 'gsh_tp_curriculr_backup_cron' );
     add_action( 'admin_post_gsh_tp_curriculr_export', 'gsh_tp_curriculr_handle_export' );

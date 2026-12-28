@@ -48,11 +48,19 @@ Siehe [Kalender-Links erneuern](anleitung/kalender-links-erneuern.md). Danach al
 
 | Stage | Bedeutung | Wer sieht es |
 |---|---|---|
-| Entwurf | Lokal + WP gespeichert, aber nicht angezeigt | Nur Schulleitung (via Planner) |
-| Genehmigt | Intern geprüft, noch nicht öffentlich | Schulleitungsteam via Entwurf-Kiosk-Link |
-| Öffentlich | Anzeige + IServ-Feed aktiv | Alle |
+| Entwurf | In WordPress gespeichert, nicht veröffentlicht | Alle mit Zugang zum Planer oder zum Link der Entwurf-Vorschau |
+| Genehmigt („Intern“) | Intern abgestimmt, nicht veröffentlicht | wie Entwurf |
+| Öffentlich | Dieser Stand erscheint auf der Website und in den Kalender-Abos | Alle |
+
+- Website und Abos zeigen immer den zuletzt als „Öffentlich“ gesendeten Stand.
+- Spätere Entwürfe ändern daran nichts. Sie erscheinen in der Entwurf-Vorschau.
+- Einen Plan entfernen: **Einstellungen → Schul-Terminplan → Von der Website nehmen**.
+- Der Planer bietet derzeit keinen Weg von „Öffentlich“ zurück zu „Entwurf“. Ein öffentlicher Plan wird mit jedem Senden veröffentlicht.
 
 ## Troubleshooting
+
+**Änderungen erscheinen nicht auf der Website:**
+- Prüfen: Welche Version steht beim Schuljahr unter „Website und Kalender-Abos“? Ist sie älter, den Plan im Planer **Öffentlich schalten**.
 
 **Anzeige aktualisiert sich nicht nach „Öffentlich schalten":**
 - WP-Admin → Terminplan → Synchronisierung → „Jetzt aktualisieren" für das betroffene Profil.

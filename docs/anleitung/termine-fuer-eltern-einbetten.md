@@ -42,6 +42,7 @@ Beispiel: `[gsh_monat gruppe="Eltern" design="auto"]`
 
 ## Häufige Probleme
 - **Die Liste ist leer.** Kein Termin trägt die Gruppe „Eltern“. Vergeben Sie die Gruppe im Planer und veröffentlichen Sie neu.
+- **Eine Änderung fehlt.** Der Plan steht im Planer nicht auf „Öffentlich“. Wählen Sie dort **Öffentlich schalten**.
 - **Ein Termin fehlt.** Er hat keine Gruppe oder eine andere. Termine ohne Gruppe erscheinen in Eltern-Ansichten nicht.
 - **Die Seite zeigt noch den alten Stand.** Leeren Sie den Seiten-Cache.
 - **Das Kalender-Abo meldet „nicht gefunden“.** Die Adresse ist unvollständig, oder die Kalender-Links wurden erneuert. Abonnieren Sie den Kalender mit dem aktuellen Link neu.

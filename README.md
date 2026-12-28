@@ -164,7 +164,7 @@ Diese URL per E-Mail oder Chat an das Schulleitungsteam senden.
 
 **Wann wird der Entwurf öffentlich?**
 
-Erst wenn das Profil im Admin auf **Beschlossen** gesetzt und als aktives Schuljahr markiert wird. Bis dahin bleibt es für normale Besucher unsichtbar.
+Erst wenn der Planer den Plan mit der Sichtbarkeit **Öffentlich** gesendet hat und das Schuljahr als aktiv gesetzt ist. Spätere Entwürfe erscheinen nur in der Vorschau, bis sie veröffentlicht werden.
 
 **Sicherheit:** Separater Token vom Live-Kiosk. Timing-sicherer Vergleich (`hash_equals`). Rate-Limiting: max. 10 Fehlversuche pro IP pro Stunde.
 

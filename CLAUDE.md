@@ -37,7 +37,7 @@ VER=$(grep "define.*GSH_TP_VERSION" gsh-terminplan.php | grep -oE "[0-9]+\.[0-9]
 zip ../../curriculr-terminplan-$VER.zip *.php   # alle PHP-Dateien (neue Dateien fehlen nie im ZIP)
 zip -r ../../curriculr-terminplan-$VER.zip assets/
 ```
-ZIP contents: 8 PHP files at root (`*.php`, incl. `curriculr-feed-links.php`, `curriculr-year-calendar.php`, `page-terminplan-entwurf.php` + `page-terminplan-kiosk.php` page templates, loaded from the plugin dir) + `assets/css/design-tokens.css` + `assets/css/gsh-terminplan.css` + `assets/css/curriculr-tokens.css` (Kopie aus curriculr-design, nicht ändern) + `assets/fonts/` + `assets/js/` + `assets/licenses/` + `assets/img/` (Logos nach Paketnamen: `curriculr-icon.svg`, `curriculr-logo-auf-hell.svg`, `curriculr-logo-auf-dunkel.svg`).
+ZIP contents: 9 PHP files at root (`*.php`, incl. `curriculr-feed-links.php`, `curriculr-publishing.php`, `curriculr-year-calendar.php`, `page-terminplan-entwurf.php` + `page-terminplan-kiosk.php` page templates, loaded from the plugin dir) + `assets/css/design-tokens.css` + `assets/css/gsh-terminplan.css` + `assets/css/curriculr-tokens.css` (Kopie aus curriculr-design, nicht ändern) + `assets/fonts/` + `assets/js/` + `assets/licenses/` + `assets/img/` (Logos nach Paketnamen: `curriculr-icon.svg`, `curriculr-logo-auf-hell.svg`, `curriculr-logo-auf-dunkel.svg`).
 
 ## Plugin File Architecture
 
@@ -53,6 +53,8 @@ plugin/
                               #   DB install/migrate, snapshot, stage management
   curriculr-feed-links.php    # Feed keys (full/group), renewal, public visibility rules,
                               #   one-time update steps; loaded by curriculr-data-layer.php
+  curriculr-publishing.php    # Published state (public_json), draft preview, withdrawal,
+                              #   DB step to version 5; loaded by curriculr-data-layer.php
   curriculr-year-calendar.php # Year calendar (loaded last)
   page-terminplan-entwurf.php # Page template: draft view
   page-terminplan-kiosk.php   # Page template: kiosk view
@@ -84,16 +86,18 @@ Alle Routen außer `/auth/*` und den Token-Feeds; `/health` verlangt ebenfalls B
 
 **Sichtbarkeit (ab 5.0.0):** `?sj=` öffnet nur Kalender, für die `curriculr_tp_is_listed()` gilt (aktiv oder `in_switcher`, kein Entwurf). Öffentliche Ansichten bestimmen ihr Standard-Schuljahr mit `curriculr_tp_default_profile_id()`, nicht mit `gsh_tp_active_profile_id()`.
 
+**Veröffentlichter Stand (ab 5.1.0):** `json` ist der neueste Stand, `public_json` der zuletzt als `oeffentlich` gesendete. Website, ICS-Cache, Kategorien und Feeds lesen nur `curriculr_tp_public_doc()`; Planer (GET/PUT) und Entwurf-Vorschau lesen `json`. `genehmigt` ist eine interne Stufe ohne Wirkung nach außen. Zurückstufen lässt den veröffentlichten Stand stehen, entfernen kann ihn nur `curriculr_tp_withdraw()` im Backend (erhöht `version`, damit ein offener Planer 409 erhält). Ohne veröffentlichten Stand liefern die Feeds einen leeren Kalender. Vorschau und öffentliche Ansicht nicht auf derselben Seite einbinden: Die Tabellen-Ausgabe merkt sich Kategorien je Seitenaufruf.
+
 **Conflict detection:** PUT compares `baseVersion` in request envelope with current `version` in DB. Mismatch → 409 with `authorName`/`savedAt` from revisions table.
 
 ## Database
 
 Two custom tables (created by `gsh_tp_curriculr_install()`, called on `register_activation_hook`):
 
-- `wp_curriculr_docs` — one row per school year: `schoolyear` (primary key), `json`, `version`, `stage`, `updated_at`, `updated_by`, `feed_token`
+- `wp_curriculr_docs` — one row per school year: `schoolyear` (primary key), `json`, `version`, `stage`, `updated_at`, `updated_by`, `feed_token`, `public_json`, `public_version` (0 = nichts veröffentlicht), `public_at`
 - `wp_curriculr_doc_revisions` — append-only log: `id`, `schoolyear`, `version`, `json`, `created_at`, `author_sub`, `author_name`. Pruned to 50 per school year by `gsh_tp_curriculr_prune_revisions()`.
 
-DB schema version is stored in the option `gsh_tp_curriculr_db_version` (currently 4). On a schema change, raise the number in `gsh_tp_curriculr_install()` and in the `admin_init` check at the end of `curriculr-data-layer.php`. `dbDelta()` handles additive migrations — never drop columns.
+DB schema version is stored in the option `gsh_tp_curriculr_db_version` (currently 5, constant `CURRICULR_TP_DB_VERSION`). `curriculr_tp_ensure_schema()` runs the update step on `init`. The next schema change needs its own check there: `curriculr_tp_has_public_columns()` compares against 5, not against the newest version. `dbDelta()` handles additive migrations — never drop columns.
 
 ## Versioning (5 places must stay in sync)
 

@@ -3,10 +3,14 @@
  * Plugin Name: Schul-Terminplan Dashboard
  * Plugin URI:  https://example.com
  * Description: Interaktive Quartalsuebersicht des Schuljahresterminplans aus dem IServ-Kalender (iCal-Feed).
- * Version:     5.0.0
+ * Version:     5.1.0
  * Author:      Open Source Community
  * License:     GPL v2 or later
  * Text Domain: gsh-terminplan
+ * v5.1.0
+ * - [NEU] Website und Kalender-Abos zeigen den zuletzt als „Öffentlich“ gesendeten Stand. Entwürfe und interne Stände bleiben im Planer und in der Entwurf-Vorschau.
+ * - [NEU] Veröffentlichten Plan entfernen: Einstellungen → Schul-Terminplan → „Von der Website nehmen“. Beim Schuljahr steht, welche Version öffentlich ist.
+ * - [UX] Die Entwurf-Vorschau zeigt auch neuere, noch nicht veröffentlichte Änderungen am aktiven Schuljahr. Bei mehreren Entwürfen erscheint ein Umschalter.
  * v5.0.0
  * - [SECURITY] Jede Gruppe hat einen eigenen Kalender-Link. Beim Update werden die Kalender-Links aller Schuljahre mit Gruppen erneuert. Bisherige Abos dieser Schuljahre müssen neu eingerichtet werden, auch in IServ.
  * - [NEU] Kalender-Links lassen sich je Schuljahr erneuern: Einstellungen → Schul-Terminplan → Kalender-Links.
@@ -739,7 +743,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit; // Direktzugriff auf die PHP-Datei blockieren (WordPress-Standard)
 }
 
-define( 'GSH_TP_VERSION',       '5.0.0' );
+define( 'GSH_TP_VERSION',       '5.1.0' );
 define( 'GSH_TP_CACHE_VERSION', 3 );       // Bei Datenstruktur-Änderungen erhöhen → alte Caches werden automatisch ignoriert
 define( 'GSH_TP_SLUG',     'gsh-terminplan' );
 define( 'GSH_TP_CACHE_KEY', 'gsh_tp_ical_data' );      // Option (nie ablaufend)
@@ -989,6 +993,14 @@ function gsh_tp_icon( $name, $size = '1em', $class = '' ) {
  */
 function gsh_tp_changelog() {
     return array(
+        array(
+            'version' => '5.1.0',
+            'entries' => array(
+                array( 'tag' => 'NEU', 'text' => 'Website und Kalender-Abos zeigen den zuletzt als „Öffentlich“ gesendeten Stand. Entwürfe und interne Stände bleiben im Planer und in der Entwurf-Vorschau.' ),
+                array( 'tag' => 'NEU', 'text' => 'Veröffentlichten Plan entfernen: Einstellungen → Schul-Terminplan → „Von der Website nehmen“. Beim Schuljahr steht, welche Version öffentlich ist.' ),
+                array( 'tag' => 'UX', 'text' => 'Die Entwurf-Vorschau zeigt auch neuere, noch nicht veröffentlichte Änderungen am aktiven Schuljahr. Bei mehreren Entwürfen erscheint ein Umschalter.' ),
+            ),
+        ),
         array(
             'version' => '5.0.0',
             'entries' => array(
@@ -1928,7 +1940,7 @@ function gsh_tp_get_profiles() {
 function gsh_tp_get_profile( $profile_id ) {
     foreach ( gsh_tp_get_profiles() as $p ) {
         if ( $p['id'] === $profile_id ) {
-            return $p;
+            return curriculr_tp_preview_profile( $p );
         }
     }
     return null;
@@ -3316,6 +3328,10 @@ function gsh_tp_default_mapping() {
  */
 function gsh_tp_get_categories(): array {
     static $cats = null;
+    $preview = curriculr_tp_preview_categories();
+    if ( null !== $preview ) {
+        return $preview;
+    }
     if ( null !== $cats ) {
         return $cats;
     }
@@ -4077,7 +4093,10 @@ function gsh_tp_handle_activate_schoolyear() {
     }
     gsh_tp_save_schoolyears( $schoolyears );
     gsh_tp_clear_page_cache();
-    echo '<div class="notice notice-success"><p>Schuljahr als aktiv gesetzt. Der Kalender „Alle Termine“ ist jetzt auf der Website sichtbar.</p></div>';
+    $act_profile = gsh_tp_get_profile( $act_key );
+    echo '<div class="notice notice-success"><p>Schuljahr als aktiv gesetzt. ' . ( $act_profile && curriculr_tp_is_unpublished( $act_profile )
+        ? 'Auf der Website erscheint der Plan, sobald der Planer ihn mit der Sichtbarkeit „Öffentlich“ sendet.'
+        : 'Der Kalender „Alle Termine“ ist jetzt auf der Website sichtbar.' ) . '</p></div>';
 }
 
 /**
@@ -4541,6 +4560,7 @@ function gsh_tp_settings_page() {
     if ( isset( $_POST['gsh_tp_del_sy'] ) )              { gsh_tp_handle_delete_schoolyear(); }
     if ( isset( $_POST['gsh_tp_doc_import'] ) )          { gsh_tp_curriculr_handle_doc_import(); }
     if ( isset( $_POST['curriculr_tp_renew_links'] ) )     { curriculr_tp_handle_renew_links(); }
+    if ( isset( $_POST['curriculr_tp_withdraw'] ) )        { curriculr_tp_handle_withdraw(); }
     if ( isset( $_POST['curriculr_tp_set_switcher'] ) )    { curriculr_tp_handle_set_switcher(); }
 
     // ── Tabs (fest, funktional) ──
@@ -5725,7 +5745,7 @@ function gsh_tp_render_profile_tab_v2() {
                 : '';
         ?>
         <div style="padding:6px 16px;background:var(--cl-bg);border-bottom:1px solid var(--cl-line);font-size:12px;color:var(--cl-ink-900)">
-            Veröffentlichung:
+            Zuletzt gesendete Stufe:
             <span style="display:inline-block;font-weight:600;padding:1px 8px;border-radius:10px;margin-left:4px;
                          background:color-mix(in srgb, <?php echo esc_attr( $s_color ); ?> 14%, transparent);
                          color:<?php echo esc_attr( $s_color ); ?>;
@@ -5743,6 +5763,7 @@ function gsh_tp_render_profile_tab_v2() {
             <?php endif; ?>
         </div>
         <?php endif; ?>
+        <?php curriculr_tp_render_public_state( $sy ); ?>
 
         <?php
         // Diskrepanz Planner-Gruppen ↔ provisionierte Kalender sichtbar machen (Spec 2026-07-15).
@@ -5997,6 +6018,7 @@ function gsh_tp_render_profile_tab_v2() {
     </div>
     <?php endforeach; ?>
     <?php
+    curriculr_tp_render_other_plans();
     curriculr_tp_render_feed_links();
 }
 
@@ -6119,13 +6141,8 @@ function gsh_tp_render_kiosk_tab() {
                     <?php
                     $draft_token  = get_option( 'gsh_tp_draft_kiosk_token', '' );
                     $draft_pages  = get_pages( array( 'meta_key' => '_wp_page_template', 'meta_value' => 'page-terminplan-entwurf.php' ) );
-                    $has_draft_profile = false;
-                    foreach ( gsh_tp_get_profiles() as $p ) {
-                        if ( ! empty( $p['is_draft'] ) ) { $has_draft_profile = true; break; }
-                    }
                     $missing = array();
                     if ( empty( $draft_token ) )       { $missing[] = 'Entwurf-Token'; }
-                    if ( ! $has_draft_profile )        { $missing[] = 'Profil mit Status &bdquo;Entwurf&ldquo;'; }
                     if ( empty( $draft_pages ) )       { $missing[] = 'Vorschau-Seite (Anleitung unten)'; }
                     if ( empty( $missing ) ) {
                         $draft_url = trailingslashit( get_permalink( $draft_pages[0]->ID ) ) . '?token=' . urlencode( $draft_token );
@@ -6679,6 +6696,11 @@ function gsh_tp_do_refresh( $profile_id = '' ) {
     }
     $pid     = sanitize_key( $profile_id );
     $profile = gsh_tp_get_profile( $profile_id );
+
+    // Without a published plan the feed is empty: do not cache it and do not report changes.
+    if ( $profile && curriculr_tp_is_unpublished( $profile ) ) {
+        return false;
+    }
 
     // URL und Cache-Dauer aus Profil lesen; Fallback auf alte Einzel-Options
     if ( $profile ) {
@@ -7295,13 +7317,18 @@ function gsh_tp_shortcode( $atts ) {
             return '<div class="gtp-msg gtp-msg--info">'
                  . gsh_tp_icon( 'lock' ) . ' Dieser Terminplan ist noch nicht freigegeben.</div>';
         }
-        $sj_blocked = false;
-        $profile_id = curriculr_tp_draft_profile_id();
-        if ( ! $profile_id ) {
-            return '<div class="gtp-msg gtp-msg--info">'
-                 . 'Kein Entwurf-Profil vorhanden.</div>';
+        if ( ! curriculr_tp_preview() ) {
+            // Vorschau: neuester Stand; ?sj= wählt nur unter den angebotenen Entwürfen.
+            $preview_ids = curriculr_tp_preview_ids();
+            if ( ! $preview_ids ) {
+                return '<div class="gtp-msg gtp-msg--info">Derzeit gibt es keinen unveröffentlichten Entwurf.</div>';
+            }
+            return curriculr_tp_render_preview( $atts, in_array( $sj_param, $preview_ids, true ) ? $sj_param : $preview_ids[0] );
         }
+        $sj_blocked = false;
+        $profile_id = curriculr_tp_preview()['id'];
     }
+    $preview = 'entwurf' === $atts['schuljahr'] ? curriculr_tp_preview() : null;
 
     $profile = $sj_blocked ? null : gsh_tp_get_profile( $profile_id );
     if ( ! $profile ) {
@@ -7315,7 +7342,13 @@ function gsh_tp_shortcode( $atts ) {
              . gsh_tp_icon( 'lock' ) . ' Dieser Terminplan ist noch nicht freigegeben.</div>';
     }
 
-    $data = gsh_tp_fetch_ical( $profile_id );
+    if ( ! $preview && curriculr_tp_is_unpublished( $profile ) ) {
+        return '<div class="gtp-msg gtp-msg--info">Für dieses Schuljahr ist noch kein Terminplan veröffentlicht.</div>';
+    }
+
+    $data = $preview && $preview['doc']
+        ? gsh_tp_curriculr_build_ics( $preview['doc'], $profile['feed_group'] ?? curriculr_tp_address_group( $profile['ical_url'] ?? '' ) )
+        : gsh_tp_fetch_ical( $profile_id );
     if ( ! $data ) {
         return '<div class="gtp-msg gtp-msg--error">'
              . esc_html__( 'Keine Kalenderdaten verfügbar. Bitte die iCal-URL in den Plugin-Einstellungen prüfen.', 'gsh-terminplan' )
@@ -7378,11 +7411,14 @@ function gsh_tp_shortcode( $atts ) {
     } else {
         $sync_display = wp_date( 'd.m.Y, H:i' );
     }
+    if ( $preview && $preview['row'] ) {
+        $sync_display = gmdate( 'd.m.Y, H:i', (int) strtotime( $preview['row']['updated_at'] . ' UTC' ) ); // stored in local time
+    }
 
     // ── Ausgabe zusammenbauen ──
     $pid          = sanitize_key( $profile_id );
     $chg_key      = $pid ? gsh_tp_ck( 'gsh_tp_chg_', $pid ) : 'gsh_tp_changes';
-    $changes      = get_transient( $chg_key );
+    $changes      = $preview ? array() : get_transient( $chg_key );
     $changes_json = esc_attr( wp_json_encode( is_array( $changes ) ? $changes : array() ) );
 
     // Kategorien als JSON für dynamisches Druck-CSS und Legende (v3.15.0: neues Datenmodell)
@@ -7416,13 +7452,16 @@ function gsh_tp_shortcode( $atts ) {
     $o .= '<div class="gtp" id="gtp" data-view="liste" data-q="' . (int) $aq . '" data-changes="' . $changes_json . '" data-categories="' . $cats_json . '" data-school="' . $school_name . '" data-sj="' . esc_attr( $sj_data ) . '" data-ver="' . esc_attr( GSH_TP_VERSION ) . '">';
 
     // Entwurfs-Banner — nicht im Kiosk-Template (dort steht bereits ein Banner).
-    if ( ! empty( $profile['is_draft'] ) && ! gsh_tp_draft_kiosk_context() ) {
+    if ( ( $preview || ! empty( $profile['is_draft'] ) ) && ! gsh_tp_draft_kiosk_context() ) {
         $o .= '<div class="gtp-draft-banner">'
-            . gsh_tp_icon( 'lock' ) . ' ENTWURF &ndash; Dieser Terminplan ist noch nicht beschlossen.</div>';
+            . gsh_tp_icon( 'lock' ) . ' ENTWURF &ndash; Dieser Terminplan ist noch nicht ver&ouml;ffentlicht.</div>';
     }
 
-    // Frontend-Umschalter: aktives Schuljahr plus ausdrücklich freigegebene
-    $visible_profiles = array_filter( gsh_tp_get_profiles(), 'curriculr_tp_is_listed' );
+    // Frontend-Umschalter: aktives Schuljahr plus ausdrücklich freigegebene; in der Vorschau die Entwürfe
+    $preview_ids      = $preview ? curriculr_tp_preview_ids() : array();
+    $visible_profiles = array_filter( gsh_tp_get_profiles(), $preview
+        ? static function ( $p ) use ( $preview_ids ) { return in_array( $p['id'], $preview_ids, true ); }
+        : 'curriculr_tp_is_listed' );
     if ( count( $visible_profiles ) > 1 ) {
         $o .= '<div class="gtp-sj-switch">';
         foreach ( $visible_profiles as $vp ) {
@@ -7492,7 +7531,7 @@ function gsh_tp_shortcode( $atts ) {
     // der Browser den Link faktisch wie https:// und lädt die Datei herunter statt zu
     // abonnieren. Deshalb: webcal-Link als Versuch anbieten, aber Copy-URL-Fallback mit
     // Anleitung als verlässlichen, plattformunabhängigen Weg gleichwertig danebenstellen.
-    if ( ! empty( $profile['managed'] ) && ! empty( $profile['ical_url'] ) ) {
+    if ( ! $preview && ! empty( $profile['managed'] ) && ! empty( $profile['ical_url'] ) ) {
         $ics_url    = $profile['ical_url'];
         $webcal_url = preg_replace( '#^https?://#i', 'webcal://', $ics_url );
         $o .= '<div class="gtp-ics-group">';
@@ -7825,6 +7864,11 @@ function gsh_tp_shortcode( $atts ) {
  * @return array{sj: string, row: array, doc: array}|null  null ohne Curriculr-Dokument.
  */
 function gsh_tp_profile_curriculr_doc( $profile_id, $profile ) {
+    // Public views use the published plan; only the running preview uses the latest one.
+    $preview = curriculr_tp_preview();
+    if ( $preview && $preview['id'] === $profile_id && $preview['doc'] ) {
+        return array( 'sj' => (string) $preview['row']['schoolyear'], 'row' => $preview['row'], 'doc' => $preview['doc'] );
+    }
     $sj_key = $profile['sj_key'] ?? '';
     if ( '' === $sj_key ) {
         $cur_sj_map = get_option( 'gsh_tp_curriculr_profile_map', array() );
@@ -7840,7 +7884,7 @@ function gsh_tp_profile_curriculr_doc( $profile_id, $profile ) {
     if ( ! $row || empty( $row['json'] ) ) {
         return null;
     }
-    $doc = json_decode( $row['json'], true );
+    $doc = curriculr_tp_public_doc( $row );
     return is_array( $doc ) ? array( 'sj' => $sj_key, 'row' => $row, 'doc' => $doc ) : null;
 }
 
@@ -8191,7 +8235,7 @@ function gsh_tp_public_curriculr_source( $schuljahr, $label ) {
     }
     $src = gsh_tp_profile_curriculr_doc( $profile_id, $profile );
     if ( ! $src ) {
-        return $fail( 'Für dieses Schuljahr liegt noch kein Curricu:lr-Plan vor.' );
+        return $fail( 'Für dieses Schuljahr ist noch kein Curricu:lr-Plan veröffentlicht.' );
     }
     // A group calendar named in the shortcode limits the view to that group.
     $src['group'] = (string) ( $profile['feed_group'] ?? '' );
@@ -8678,13 +8722,18 @@ function gsh_tp_color_is_violet( $hex ) {
  * @return array slug => '#rrggbb' oder ''.
  */
 function gsh_tp_cat_color_map() {
-    static $map = null;
-    if ( null === $map ) {
-        $map = array();
-        foreach ( gsh_tp_get_categories() as $c ) {
-            $col = (string) ( $c['color'] ?? '' );
-            $map[ $c['slug'] ] = preg_match( '/^#[0-9a-fA-F]{3,8}$/', $col ) ? $col : '';
-        }
+    static $cached = null;
+    $preview = (bool) curriculr_tp_preview(); // draft colours must not stay for public views
+    if ( null !== $cached && ! $preview ) {
+        return $cached;
+    }
+    $map = array();
+    foreach ( gsh_tp_get_categories() as $c ) {
+        $col = (string) ( $c['color'] ?? '' );
+        $map[ $c['slug'] ] = preg_match( '/^#[0-9a-fA-F]{3,8}$/', $col ) ? $col : '';
+    }
+    if ( ! $preview ) {
+        $cached = $map;
     }
     return $map;
 }

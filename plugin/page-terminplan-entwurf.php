@@ -60,7 +60,7 @@ if ( function_exists( 'gsh_tp_draft_kiosk_context' ) ) {
 <main class="gtp-kiosk-main">
 	<div class="gtp-draft-banner">
 		<?php echo gsh_tp_icon( 'alert-triangle' ); ?>
-		<span><strong>Entwurf</strong> &ndash; dieser Terminplan ist noch nicht beschlossen.
+		<span><strong>Entwurf</strong> &ndash; dieser Stand ist noch nicht ver&ouml;ffentlicht.
 		Bitte &Auml;nderungsw&uuml;nsche direkt an die Schulleitung melden.</span>
 	</div>
 

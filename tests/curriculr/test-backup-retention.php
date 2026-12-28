@@ -47,7 +47,7 @@ $GLOBALS['wpdb'] = new class {
     public $prefix = 'wp_';
     public function get_results( $sql, $out = null ) {
         return array(
-            array( 'schoolyear' => 'sj_2026_27', 'json' => json_encode( array( 'events' => array() ) ), 'feed_token' => 'tok' ),
+            array( 'schoolyear' => 'sj_2026_27', 'json' => json_encode( array( 'events' => array() ) ), 'version' => '3', 'public_json' => '{"events":[],"stand":"oeffentlich"}', 'public_version' => '2', 'feed_token' => 'tok' ),
         );
     }
 };
@@ -72,6 +72,7 @@ function wp_upload_dir() {
 }
 function wp_mkdir_p( $dir ) { if ( ! is_dir( $dir ) ) { mkdir( $dir, 0777, true ); } }
 function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( $k ) ); }
+function get_option( $k, $d = false ) { return 'gsh_tp_curriculr_db_version' === $k ? 5 : $d; }
 function wp_salt( $scheme = 'auth' ) { return 'synthetic-salt'; }
 function WP_Filesystem() { return true; }
 $GLOBALS['wp_filesystem'] = new Gsh_Fake_Backup_Filesystem();
@@ -88,6 +89,7 @@ gsh_assert_true( ! in_array( "sj_2026_27-{$old_stamp}.ics", $names, true ), 'exp
 gsh_assert_true( ! in_array( "sj_old_year-{$old_stamp}.json", $names, true ), 'expired backup of a since-removed schoolyear is also pruned' );
 $fresh_name = curriculr_tp_backup_basename( 'sj_2026_27', $fresh_stamp ) . '.json';
 gsh_assert_true( in_array( $fresh_name, $names, true ), 'freshly written backup for current run is kept' );
+gsh_assert_contains( (string) @file_get_contents( $backup_root . '/' . curriculr_tp_backup_basename( 'sj_2026_27-oeffentlich', $fresh_stamp ) . '.json' ), '"stand"', 'published plan is backed up if it differs' );
 gsh_assert_eq( preg_match( '/^sj_2026_27-[0-9a-f]{32}-\d{4}-\d{2}-\d{2}\.json$/', $fresh_name ), 1, 'backup name contains an unguessable part' );
 gsh_assert_true( ! in_array( "sj_2026_27-{$fresh_stamp}.json", $names, true ), 'no backup under the short name' );
 gsh_assert_true( ! in_array( "sj_2026_27-{$recent_stamp}.json", $names, true ), 'older backup is renamed' );
