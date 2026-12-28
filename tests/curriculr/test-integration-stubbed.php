@@ -76,7 +76,7 @@ class Gsh_Fake_Wpdb {
     public function query( $sql ) { return true; }
 }
 $GLOBALS['wpdb']      = new Gsh_Fake_Wpdb();
-$GLOBALS['options']   = array();
+$GLOBALS['options']   = array( 'gsh_tp_curriculr_db_version' => 5 );
 $GLOBALS['refreshed'] = array();
 function get_option( $k, $d = false ) { return $GLOBALS['options'][ $k ] ?? $d; }
 function update_option( $k, $v, $a = null ) { $GLOBALS['options'][ $k ] = $v; return true; }
@@ -192,11 +192,12 @@ foreach ( gsh_tp_get_schoolyears() as $sy_check ) {
 gsh_assert_true( null !== $auto_sy, 'unmapped PUT auto-provisions the schoolyear' );
 gsh_assert_true( empty( $auto_sy['is_active'] ), 'auto-provisioned schoolyear stays inactive (Live-Schutz)' );
 $auto_ics = $GLOBALS['options'][ gsh_tp_ck( 'gsh_tp_ical_', sanitize_key( gsh_tp_calendar_id( 'sj_2026_27', null ) ) ) ] ?? '';
-gsh_assert_contains( $auto_ics, 'BEGIN:VCALENDAR', 'auto-provisioned main calendar gets ICS cache' );
+gsh_assert_eq( $auto_ics, '', 'auto-provisioned calendar of a draft gets no public ICS cache' );
 
 // Ohne explizites Profil-Mapping bleibt das aktive Profil auch für oeffentlich unberührt.
 $pub = gsh_tp_curriculr_rest_put( new Gsh_Fake_Req( array( 'doc' => $doc, 'baseVersion' => 4, 'stage' => 'oeffentlich' ), array( 'sj' => 'sj_2026_27' ) ) );
 gsh_assert_eq( $pub->data['stage'], 'oeffentlich', 'stage carried through to oeffentlich' );
+gsh_assert_contains( $GLOBALS['options'][ gsh_tp_ck( 'gsh_tp_ical_', 'sj_2026_27' ) ] ?? '', 'BEGIN:VCALENDAR', 'published plan fills the ICS cache' );
 gsh_assert_true( empty( $GLOBALS['options'][ gsh_tp_ck( 'gsh_tp_ical_', 'p1' ) ] ), 'oeffentlich PUT without profile mapping leaves active profile untouched' );
 
 // Auto-Provision inkl. Gruppen-Kalender aus availableGroups (Spec 2026-07-15)
@@ -271,11 +272,12 @@ $pub2 = gsh_tp_curriculr_rest_put( new Gsh_Fake_Req( array( 'doc' => $doc, 'base
 $ical_cache = $GLOBALS['options'][ gsh_tp_ck( 'gsh_tp_ical_', 'p1' ) ] ?? '';
 gsh_assert_true( strpos( $ical_cache, 'BEGIN:VCALENDAR' ) !== false, 'mapped oeffentlich PUT writes ICS to profile cache directly' );
 
-// Entwurf-PUT mit Mapping schreibt ebenfalls in den Cache (Entwurf-Vorschau soll aktuelle Daten zeigen).
-unset( $GLOBALS['options'][ gsh_tp_ck( 'gsh_tp_ical_', 'p1' ) ] );
-$entwurf2 = gsh_tp_curriculr_rest_put( new Gsh_Fake_Req( array( 'doc' => $doc, 'baseVersion' => 6, 'stage' => 'entwurf' ), array( 'sj' => 'sj_2026_27' ) ) );
+// Entwurf-PUT mit Mapping: der Cache behält den veröffentlichten Stand (die Vorschau liest das Dokument direkt).
+$doc_draft = $doc;
+$doc_draft['events'][0]['title'] = 'Nur im Entwurf';
+$entwurf2 = gsh_tp_curriculr_rest_put( new Gsh_Fake_Req( array( 'doc' => $doc_draft, 'baseVersion' => 6, 'stage' => 'entwurf' ), array( 'sj' => 'sj_2026_27' ) ) );
 $ical_entwurf = $GLOBALS['options'][ gsh_tp_ck( 'gsh_tp_ical_', 'p1' ) ] ?? '';
-gsh_assert_true( strpos( $ical_entwurf, 'BEGIN:VCALENDAR' ) !== false, 'mapped entwurf PUT writes ICS to profile cache directly' );
+gsh_assert_true( strpos( $ical_entwurf, 'BEGIN:VCALENDAR' ) !== false && strpos( $ical_entwurf, 'Nur im Entwurf' ) === false, 'mapped entwurf PUT keeps the published plan in the profile cache' );
 
 /* ---------- 409 + Author-Attribution ---------- */
 $GLOBALS['gsh_tp_curriculr_current_claims'] = array( 'sub' => 'u1', 'name' => 'Max Mustermann' );
@@ -318,6 +320,8 @@ $GLOBALS['wpdb']->rows['sj_nm_test'] = array(
     'version'     => 1,
     'stage'       => 'oeffentlich',
     'feed_token'  => 'nmtoken',
+    'public_json' => json_encode( $doc_nm ),
+    'public_version' => 1,
     'updated_at'  => '2026-09-01 00:00:00',
 );
 unset( $GLOBALS['options'][ gsh_tp_ck( 'gsh_tp_ical_', 'p_all' ) ] );

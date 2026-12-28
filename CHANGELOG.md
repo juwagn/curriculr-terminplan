@@ -6,6 +6,24 @@ Frühere Änderungen stehen im Plugin unter **Einstellungen → Schul-Terminplan
 
 ## [Unreleased]
 
+## [5.1.0] – 2026-12-28
+
+### Neu
+- Website und Kalender-Abos zeigen den zuletzt als „Öffentlich“ gesendeten Stand. Entwürfe und interne Stände bleiben im Planer und in der Entwurf-Vorschau.
+- Ein veröffentlichter Plan lässt sich entfernen: **Einstellungen → Schul-Terminplan → Von der Website nehmen**. Beim Schuljahr steht, welche Version öffentlich ist.
+
+### Geändert
+- Die Entwurf-Vorschau zeigt auch neuere, noch nicht veröffentlichte Änderungen am aktiven Schuljahr. Bei mehreren Entwürfen erscheint ein Umschalter.
+- Kategorien der Website ändern sich erst mit der Veröffentlichung.
+- Schnittstelle zum Planer: Die Antworten beim Laden und Speichern enthalten zusätzlich `publicVersion`.
+- Die tägliche Sicherung enthält auch den veröffentlichten Stand, wenn er vom neuesten abweicht.
+
+### Was Sie beim Update tun müssen
+1. Erstellen Sie eine Datensicherung und installieren Sie die neue Version. Der bisher sichtbare Stand jedes Schuljahres gilt danach als veröffentlicht.
+2. Lesen Sie den Hinweis unter **Einstellungen → Schul-Terminplan**. Er nennt Pläne, die im Planer nicht auf „Öffentlich“ stehen.
+3. Wählen Sie für diese Pläne im Planer **Öffentlich schalten**. Sonst erscheinen neue Änderungen nicht mehr auf der Website.
+4. Soll ein genannter Plan nicht öffentlich sein, wählen Sie **Von der Website nehmen**.
+
 ## [5.0.0] – 2026-12-24
 
 ### Neu

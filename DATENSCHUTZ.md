@@ -1,6 +1,6 @@
 # Datenschutz – Curricu:lr Terminplan
 
-Diese Beschreibung erläutert die technische Datenverarbeitung des WordPress-Plugins ab Version 5.0.0.
+Diese Beschreibung erläutert die technische Datenverarbeitung des WordPress-Plugins ab Version 5.1.0.
 Verantwortlich für den Einsatz und das Datenschutzkonzept ist die jeweilige Schule.
 Die Beschreibung ersetzt nicht die Datenschutzerklärung der Schule.
 
@@ -14,7 +14,7 @@ Schülerlisten, Noten, Gesundheits- und Beratungsdaten sind nicht für dieses Pr
 
 | Daten | Speicherort und Zweck |
 |---|---|
-| Jahrespläne mit Terminen, Gruppen, Kategorien und Anmerkungen | WordPress-Datenbank der Schule, Tabelle `<präfix>curriculr_docs` |
+| Jahrespläne mit Terminen, Gruppen, Kategorien und Anmerkungen | WordPress-Datenbank der Schule, Tabelle `<präfix>curriculr_docs`. Gespeichert werden der neueste und der zuletzt veröffentlichte Stand; nur der veröffentlichte erscheint auf der Website und in Kalender-Abos |
 | Frühere Planstände mit IServ-Kennung (`author_sub`), Anzeigename (`author_name`) und Zeitpunkt | Tabelle `<präfix>curriculr_doc_revisions`, zur Wiederherstellung und Zuordnung von Änderungen |
 | Einstellungen, Schuljahre, Profile, Kalender-Adressen und Feed-Token | WordPress-Optionen der Schule |
 | Kalenderdaten, letzter Vergleichsstand und Änderungshinweise | WordPress-Optionen und Transients, für Anzeige und Zwischenspeicherung |

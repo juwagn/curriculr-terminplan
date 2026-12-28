@@ -228,10 +228,9 @@ function curriculr_tp_option_from_db( $name ) {
     return $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $name ) );
 }
 
-/** Takes the migration lock. add_option() is not atomic, INSERT IGNORE is (as in WP_Upgrader). */
-function curriculr_tp_take_feed_lock() {
+/** Takes a lock for a one-time step. add_option() is not atomic, INSERT IGNORE is (as in WP_Upgrader). */
+function curriculr_tp_take_lock( $lock ) {
     global $wpdb;
-    $lock = 'gsh_tp_feed_links_lock';
     $sql  = "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')";
     if ( $wpdb->query( $wpdb->prepare( $sql, $lock, (string) time() ) ) ) {
         return true;
@@ -252,7 +251,7 @@ function curriculr_tp_migrate_feed_links() {
     if ( 1 <= (int) get_option( 'gsh_tp_feed_links_version', 0 ) || (int) get_option( 'gsh_tp_curriculr_db_version', 0 ) < 1 ) {
         return;
     }
-    if ( ! curriculr_tp_take_feed_lock() ) {
+    if ( ! curriculr_tp_take_lock( 'gsh_tp_feed_links_lock' ) ) {
         return;
     }
     if ( function_exists( 'gsh_tp_migrate_calendar_source' ) ) {
@@ -331,7 +330,7 @@ function curriculr_tp_store_calendar_ids( $sy ) {
 /** Fills the caches of all calendars the planner provides from the stored plan. */
 function curriculr_tp_rebuild_calendar_caches( $sy ) {
     $row = gsh_tp_curriculr_repo_get( $sy['key'] );
-    $doc = $row ? json_decode( (string) $row['json'], true ) : null;
+    $doc = curriculr_tp_public_doc( $row );
     if ( ! is_array( $doc ) ) {
         return;
     }
@@ -385,19 +384,9 @@ function curriculr_tp_view_group( $attribute, $calendar_group ) {
     return '' !== $group ? $group : (string) $calendar_group; // "0" is a valid group name
 }
 
-/** Calendar of the draft preview: a whole school year before a single group. */
+/** Calendar the draft preview starts with, '' if there is nothing to preview. */
 function curriculr_tp_draft_profile_id() {
-    $first = '';
-    foreach ( gsh_tp_get_profiles() as $p ) {
-        if ( empty( $p['is_draft'] ) ) {
-            continue;
-        }
-        if ( null === ( $p['group'] ?? null ) ) {
-            return $p['id'];
-        }
-        $first = '' === $first ? $p['id'] : $first;
-    }
-    return $first;
+    return curriculr_tp_preview_ids()[0] ?? '';
 }
 
 /**
